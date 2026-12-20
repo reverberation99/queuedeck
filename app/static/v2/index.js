@@ -1,2131 +1,65 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <link rel="icon" type="image/svg+xml" href="/static/icons/favicon.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png" />
-    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
-    <link rel="icon" sizes="192x192" href="/static/icons/icon-192.png" />
-    <link rel="icon" sizes="512x512" href="/static/icons/icon-512.png" />
 
-
-  <title>QueueDeck</title>
-<!-- iOS / Home Screen icon -->
-<meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="QueueDeck" />
-
-  <!-- Nice-to-have theme color -->
-  <meta name="theme-color" content="#0b0f14" />
-
-  <style>
-    .qdForceHideEmptyCW{
-      display:none !important;
-    }
-    :root{
-      --bg0:#07090c;
-      --bg1:#0b0f14;
-      --card: rgba(255,255,255,.055);
-      --card2: rgba(255,255,255,.075);
-      --border: rgba(255,255,255,.10);
-      --muted: rgba(255,255,255,.62);
-      --text: rgba(255,255,255,.92);
-      --shadow: 0 20px 60px rgba(0,0,0,.55);
-      --shadow2: 0 10px 30px rgba(0,0,0,.40);
-
-      --r: 20px;
-      --r2: 16px;
-
-      --accent1: #6aa3ff;
-      --accent2: #a855f7;
-      --accent3: #22c55e;
-
-      --max: 1400px;
-      --pad: 18px;
-    }
-
-    *{ box-sizing:border-box; }
-    html,body{ height:100%; }
-
-    html{
-      background: transparent;
-      overflow-x: clip;
-      position:relative;
-    }
-
-    body{
-      margin:0;
-      color:var(--text);
-      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Seg
-oe UI Emoji";
-      background:
-        radial-gradient(1200px 700px at 15% 0%, rgba(106,163,255,.16), transparent 55%),
-        radial-gradient(1000px 700px at 90% 30%, rgba(168,85,247,.16), transparent 60%),
-        radial-gradient(900px 700px at 40% 110%, rgba(34,197,94,.10), transparent 60%),
-        linear-gradient(180deg, var(--bg0), var(--bg1));
-      overflow-x:hidden;
-    }
-
-    a{ color:inherit; text-decoration:none; }
-
-    /* Typography polish */
-    body{
-      font-family: ui-sans-serif, "Inter", system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Em
-oji","Segoe UI Emoji";
-      text-rendering: geometricPrecision;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      letter-spacing: 0.1px;
-    }
-    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospa
-ce; }
-
-    /* Brand polish */
-.brand h1{
-      font-size: 15px;
-      font-weight: 900;
-      letter-spacing: .3px;
-    }
-    .brand .sub{
-      margin-top:3px;
-      font-size:12px;
-      color: rgba(255,255,255,.70);
-      letter-spacing:.2px;
-    }
-    .brand .sub strong{
-      color: rgba(255,255,255,.92);
-      font-weight: 800;
-    }
-
-    /* Section title row polish */
-    .section-title h2{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      font-weight: 900;
-      letter-spacing: .25px;
-    }
-    .section-title p{
-      font-size: 12.5px;
-      line-height: 1.3;
-      color: rgba(255,255,255,.66);
-      max-width: 780px;
-    }
-
-    /* Small ? help button */
-    .helpbtn{
-      width: 18px; height: 18px;
-      border-radius: 999px;
-      border:1px solid rgba(255,255,255,.18);
-      background: rgba(255,255,255,.06);
-      color: rgba(255,255,255,.85);
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      font-size: 12px;
-      line-height: 1;
-      cursor:pointer;
-      user-select:none;
-      transition: transform .08s ease, background .15s ease, border-color .15s ease, opacity .15s ease;
-      opacity:.9;
-    }
-    .helpbtn:hover{ background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.26); opacity:1; }
-    .helpbtn:active{ transform: translateY(1px); }
-
-    .help-pop{
-      position:absolute;
-      left: 16px;
-      top: calc(100% + 10px);
-      width: min(460px, calc(100vw - 60px));
-      max-width: min(640px, calc(100vw - 60px));
-      border:1px solid rgba(255,255,255,.14);
-      background: rgba(10,12,18,.92);
-      backdrop-filter: blur(10px);
-      border-radius: 14px;
-      box-shadow: 0 24px 70px rgba(0,0,0,.60);
-      padding: 10px 12px;
-      display:none;
-      z-index: 50;
-    }
-    .help-pop.open{ display:block; }
-    .help-pop .t{ font-weight: 900; font-size: 12.5px; color: rgba(255,255,255,.92); margin-bottom: 4px; }
-    .help-pop .b{ font-size: 12.5px; color: rgba(255,255,255,.72); line-height: 1.35; }
-    .section-head{ position: relative; }
-
-    .section-title p{ display:none !important; }
-
-    /* Seam-free fixed background layer */
-    body::before{
-      content:"";
-      position: fixed;
-      inset: -320px;
-      z-index: 0;
-      pointer-events: none;
-      background:
-        radial-gradient(1200px 700px at 15% 0%, rgba(106,163,255,.16), transparent 58%),
-        radial-gradient(1100px 720px at 90% 18%, rgba(168,85,247,.18), transparent 62%),
-        radial-gradient(900px 650px at 40% 105%, rgba(34,197,94,.08), transparent 62%),
-        linear-gradient(180deg, var(--bg0), var(--bg1));
-      filter: blur(18px);
-      opacity: .95;
-      transform: translateZ(0);
-      will-change: transform;
-    }
-
-    .wrap{
-      position:relative;
-      z-index:1;
-      max-width:var(--max);
-      margin:0 auto;
-      padding: 18px var(--pad) 44px;
-    }
-
-    /* Header */
-    a.btn.primary[href="/discover"]{
-      white-space: nowrap;
-    }
-
-    .topbar{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:14px;
-      padding:14px 16px;
-      border:1px solid var(--border);
-      background: rgba(0,0,0,.20);
-      backdrop-filter: blur(10px);
-      border-radius: 999px;
-      box-shadow: var(--shadow2);
-      position: sticky;
-      top: 12px;
-      z-index:10;
-    }
-
-    .userMenu{
-      position:relative;
-      display:flex;
-      align-items:center;
-      flex:0 0 auto;
-    }
-
-    .userMenuBtn{
-      display:inline-flex;
-      align-items:center;
-      gap:10px;
-      min-height:44px;
-      padding:8px 12px 8px 8px;
-      border-radius:999px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.05);
-      color:#fff;
-      cursor:pointer;
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.04),
-        0 8px 22px rgba(0,0,0,.18);
-      transition: background .15s ease, border-color .15s ease, transform .08s ease;
-    }
-
-    .userMenuBtn:hover{
-      background: rgba(255,255,255,.09);
-      border-color: rgba(255,255,255,.16);
-    }
-
-    .userMenuBtn:active{
-      transform: translateY(1px);
-    }
-
-    .userAvatar{
-      width:30px;
-      height:30px;
-      border-radius:999px;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      font-size:13px;
-      font-weight:900;
-      color:#fff;
-      background: linear-gradient(135deg, var(--accent1), var(--accent2));
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.10),
-        0 8px 18px rgba(0,0,0,.25);
-      flex:0 0 auto;
-    }
-
-    .userMenuName{
-      font-size:13px;
-      font-weight:800;
-      color: rgba(255,255,255,.92);
-      white-space:nowrap;
-    }
-
-    .userMenuChevron{
-      font-size:11px;
-      color: rgba(255,255,255,.72);
-      transition: transform .18s ease;
-    }
-
-    .userMenu.open .userMenuChevron{
-      transform: rotate(180deg);
-    }
-
-    .userDropdown{
-      position:absolute;
-      right:0;
-      top:calc(100% + 10px);
-      min-width:220px;
-      border:1px solid rgba(255,255,255,.12);
-      background: rgba(10,12,18,.94);
-      backdrop-filter: blur(10px);
-      border-radius:16px;
-      box-shadow: 0 24px 70px rgba(0,0,0,.55);
-      padding:8px;
-      display:none;
-      z-index:30;
-    }
-
-    .userMenu.open .userDropdown{
-      display:block;
-    }
-
-    .userDropdownHead{
-      padding:10px 12px 8px;
-      border-bottom:1px solid rgba(255,255,255,.08);
-      margin-bottom:6px;
-    }
-
-    .userDropdownTitle{
-      font-size:13px;
-      font-weight:900;
-      color: rgba(255,255,255,.94);
-      line-height:1.2;
-    }
-
-    .userDropdownSub{
-      margin-top:3px;
-      font-size:12px;
-      color: rgba(255,255,255,.62);
-      line-height:1.2;
-    }
-
-    .userDropdown a{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      padding:10px 12px;
-      border-radius:12px;
-      font-size:13px;
-      font-weight:700;
-      color: rgba(255,255,255,.88);
-      text-decoration:none;
-    }
-
-    .userDropdown a:hover{
-      background: rgba(255,255,255,.06);
-      color:#fff;
-    }
-
-    .userDropdown a.danger{
-      color: rgba(255,130,130,.95);
-    }
-
-    @media (max-width: 760px){
-      .userMenuName{
-        display:none;
-      }
-
-      .userMenuBtn{
-        padding-right:10px;
-      }
-    }
-
-    .brand{
-      display:flex;
-      align-items:center;
-      gap:16px;
-      min-width: 260px;
-    }
-    .logo{
-      width:54px;
-        height:54px;
-      border-radius:16px;
-      background:
-        linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
-      border:1px solid rgba(255,255,255,.12);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.08),
-        0 12px 34px rgba(0,0,0,.38),
-        0 0 18px rgba(120,140,255,.35),
-        0 0 36px rgba(120,140,255,.15);
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      overflow:hidden;
-      flex: 0 0 auto;
-    }
-    .logo img{
-      width:50px;
-        height:50px;
-      display:block;
-                              object-fit: contain;
-object-fit: contain;
-object-fit: contain;
-border-radius:10px;
-      filter:
-        drop-shadow(0 6px 16px rgba(0,0,0,.40))
-        saturate(1.08);
-      transform: translateY(.5px);
-    }
-    .brand h1{
-      font-size: 16px;
-      line-height:1.02;
-      margin:0;
-      letter-spacing:.25px;
-      font-weight:900;
-      color: rgba(255,255,255,.98);
-      text-shadow:
-        0 1px 0 rgba(255,255,255,.05),
-        0 8px 22px rgba(0,0,0,.32);
-    }
-    .brand .sub{
-      margin-top:3px;
-      font-size:12px;
-      color:rgba(255,255,255,.70);
-    }
-    .brand .sub strong{
-      color: rgba(255,255,255,.92);
-      font-weight: 800;
-    }
-
-    .pillrow{
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      gap:10px;
-      flex: 1;
-      min-width: 220px;
-      flex-wrap: wrap;
-    }
-    .pill{
-      font-size:12px;
-      color: rgba(255,255,255,.82);
-      border:1px solid var(--border);
-      background: rgba(255,255,255,.05);
-      padding:8px 12px;
-      border-radius: 999px;
-      display:flex;
-      align-items:center;
-      gap:8px;
-      white-space:nowrap;
-    }
-    .dot{
-      width:7px;height:7px;border-radius:50%;
-      background: rgba(255,255,255,.35);
-    }
-    .dot.ok{ background: rgba(34,197,94,.85); }
-    .dot.warn{ background: rgba(245,158,11,.90); }
-    .dot.bad{ background: rgba(239,68,68,.90); }
-
-    .actions{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      min-width: 220px;
-      justify-content:flex-end;
-    }
-
-    .btn{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      gap:8px;
-      padding:9px 12px;
-      border-radius: 999px;
-      border:1px solid var(--border);
-      background: rgba(255,255,255,.06);
-      color: rgba(255,255,255,.90);
-      font-weight: 700;
-      font-size: 12.5px;
-      cursor:pointer;
-      user-select:none;
-      transition: transform .08s ease, background .15s ease, border-color .15s ease;
-      white-space:nowrap;
-    }
-    .btn:hover{ background: rgba(255,255,255,.085); border-color: rgba(255,255,255,.18); }
-    .btn:active{ transform: translateY(1px); }
-    .btn.primary{
-      background: linear-gradient(135deg, rgba(106,163,255,.90), rgba(168,85,247,.90));
-      border-color: rgba(255,255,255,.18);
-      box-shadow: 0 14px 40px rgba(168,85,247,.20);
-    }
-    .btn.danger{
-      background: rgba(255,255,255,.04);
-      border-color: rgba(239,68,68,.30);
-      color: rgba(255,255,255,.88);
-    }
-
-    .btn.hidden{
-      background: rgba(168,85,247,.10);
-      border-color: rgba(168,85,247,.38);
-      color: rgba(233,213,255,.96);
-      box-shadow: 0 14px 40px rgba(168,85,247,.12);
-    }
-    .btn.hidden:hover{
-      background: rgba(168,85,247,.16);
-      border-color: rgba(168,85,247,.55);
-    }
-
-    /* Sections */
-    .grid{
-      display:flex;
-      flex-direction:column;
-      gap:14px;
-      margin-top: 16px;
-    }
-
-    .section{
-      border:1px solid var(--border);
-      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.03));
-      border-radius: var(--r);
-      box-shadow: var(--shadow);
-      overflow:hidden;
-    }
-    .section-head{
-      display:flex;
-      align-items:flex-start;
-      justify-content:space-between;
-      gap:10px;
-      padding: 16px 16px 10px;
-      border-bottom:1px solid rgba(255,255,255,.06);
-    }
-    .section-title{
-      display:flex;
-      flex-direction:column;
-      gap:4px;
-      min-width: 240px;
-    }
-    .section-title h2{
-      margin:0;
-      font-size: 16px;
-      letter-spacing: .2px;
-    }
-    .section-title p{
-      margin:0;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .section-meta{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      margin-top:2px;
-      flex-wrap:wrap;
-      justify-content:flex-end;
-    }
-    .chip{
-      display:inline-flex;
-      align-items:center;
-      gap:8px;
-      padding: 7px 10px;
-      border-radius: 999px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(0,0,0,.20);
-      font-size: 12px;
-      color: rgba(255,255,255,.80);
-    }
-
-    /* Carousel */
-    .carousel-wrap{
-      position:relative;
-      padding: 12px 10px 14px;
-    }
-
-    .carousel{
-      display:flex;
-      gap: 14px;
-      overflow-x:auto;
-      overflow-y:hidden;
-      padding: 6px 8px 14px;
-      scroll-snap-type: x mandatory;
-      scroll-padding-left: 8px;
-      -webkit-overflow-scrolling: touch;
-      align-items: stretch;
-    }
-    .carousel::-webkit-scrollbar{ height: 10px; }
-    .carousel::-webkit-scrollbar-track{ background: rgba(255,255,255,.05); border-radius:999px; }
-    .carousel::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.12); border-radius:999px; }
-    .carousel:hover::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.18); }
-
-    .navbtn{
-      position:absolute;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 42px;
-      height: 42px;
-      border-radius: 999px;
-      border:1px solid rgba(255,255,255,.14);
-      background: rgba(0,0,0,.35);
-      backdrop-filter: blur(10px);
-      box-shadow: 0 18px 45px rgba(0,0,0,.55);
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      cursor:pointer;
-      transition: transform .08s ease, background .15s ease, opacity .15s ease;
-      user-select:none;
-      opacity:.85;
-      z-index:2;
-    }
-    .navbtn:hover{ background: rgba(0,0,0,.48); opacity:1; }
-    .navbtn:active{ transform: translateY(calc(-50% + 1px)); }
-    .navbtn.left{ left: 10px; }
-    .navbtn.right{ right: 10px; }
-    .navbtn svg{ width: 18px; height: 18px; fill: rgba(255,255,255,.90); }
-
-    /* Cards */
-    .card{
-    /* Sonarr missing episodes highlight */
-    .card.missing{
-      border:2px solid rgba(239,68,68,.85);
-      box-shadow:
-        0 0 0 1px rgba(239,68,68,.25),
-        0 10px 30px rgba(0,0,0,.45);
-    }
-
-      width: 220px;
-      min-width: 220px;
-      border-radius: var(--r2);
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(0,0,0,.25);
-      box-shadow: 0 18px 55px rgba(0,0,0,.35);
-      overflow:hidden;
-      scroll-snap-align: start;
-      display:flex;
-      flex-direction:column;
-      position: relative;
-      transition: top .16s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease;
-    }
-
-    .card:hover{
-      top: -4px;
-      box-shadow: 0 26px 70px rgba(0,0,0,.48);
-      border-color: rgba(255,255,255,.16);
-      background: rgba(0,0,0,.30);
-    }
-    .poster{
-      position:relative;
-      background: rgba(255,255,255,.06);
-      aspect-ratio: 2 / 3;
-      width: 100%;
-      overflow:hidden;
-    }
-    .poster img{
-      width:100%;
-      height:100%;
-      object-fit: cover;
-      display:block;
-    }
-    .poster::after{
-      content:"";
-      position:absolute;
-      inset:0;
-      background: linear-gradient(180deg, rgba(0,0,0,.04), rgba(0,0,0,.55));
-      pointer-events:none;
-    }
-
-    .card.small{
-      width: 210px;
-      min-width: 210px;
-    }
-    .card.small .poster{
-      aspect-ratio: 2 / 3;
-    }
-
-    .card-body{
-      padding: 10px 10px 8px;
-      display:flex;
-      flex-direction:column;
-      gap:6px;
-    }
-    .title{
-      font-weight: 850;
-      font-size: 14px;
-      letter-spacing:.2px;
-      line-height:1.2;
-      overflow:hidden;
-      display:-webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      min-height: 34px;
-    }
-    .meta{
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.25;
-    }
-    .bar{
-      height: 6px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.07);
-      overflow:hidden;
-      border:1px solid rgba(255,255,255,.08);
-    }
-    .bar > span{
-      display:block;
-      height:100%;
-      width:0%;
-      background: linear-gradient(90deg, rgba(106,163,255,.95), rgba(168,85,247,.95));
-    }
-
-    .card-actions{
-      padding: 0 10px 10px;
-      display:flex;
-      gap:8px;
-      margin-top:auto;
-      flex-wrap: wrap;
-    }
-    .card-actions .btn{
-      padding: 8px 10px;
-      font-size: 12px;
-      flex: 1 1 120px;
-      min-width: 0;
-    }
-    .btn.ghost{
-      background: rgba(255,255,255,.05);
-      border-color: rgba(255,255,255,.10);
-      font-weight:800;
-    }
-
-    /* Menu */
-    .menu{
-      position: fixed;
-      min-width: 200px;
-      border:1px solid rgba(255,255,255,.12);
-      background: rgba(10,12,18,.92);
-      backdrop-filter: blur(10px);
-      border-radius: 14px;
-      box-shadow: 0 24px 70px rgba(0,0,0,.60);
-      padding: 8px;
-      display:none;
-      z-index: 9999;
-    }
-    .menu.open{ display:block; }
-    .menu button{
-      width:100%;
-      text-align:left;
-      border:0;
-      border-radius: 12px;
-      padding: 9px 10px;
-      background: transparent;
-      color: rgba(255,255,255,.92);
-      cursor:pointer;
-      font-size: 12.5px;
-      font-weight: 700;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:10px;
-    }
-    .menu button:hover{ background: rgba(255,255,255,.08); }
-    .menu .muted{ color: rgba(255,255,255,.62); font-weight:700; }
-
-    /* Empty + errors */
-    .empty{
-      padding: 14px 16px 18px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-    .error{
-      padding: 14px 16px 18px;
-      color: rgba(255,255,255,.86);
-      font-size: 13px;
-    }
-    .error strong{ color: rgba(255,255,255,.95); }
-
-    @media (max-width: 980px){
-      .topbar{
-        border-radius: var(--r);
-        flex-wrap:wrap;
-        justify-content:space-between;
-      }
-      .brand,.actions,.pillrow{ min-width: unset; flex: unset; }
-      .pillrow{ width: 100%; justify-content:flex-start; order: 3; }
-      .actions{ order:2; }
-      .brand{ order:1; }
-    }
-
-    @media (max-width: 520px){
-      .wrap{ padding-left: 12px; padding-right: 12px; }
-      .navbtn{ display:none; }
-      .card{ width: 205px; min-width: 205px; }
-      .card.small{ width: 195px; min-width: 195px; }
-    }
-  
-    .approvalStrip{
-      display:none;
-      margin: 10px 0 18px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.045);
-      border-radius: 18px;
-      padding: 12px;
-      box-shadow: var(--shadow2);
-    }
-    .approvalStrip.show{ display:block; }
-
-    .approvalStripHead{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:10px;
-      margin-bottom:10px;
-    }
-    .approvalStripTitle{
-      font-weight: 900;
-      letter-spacing: .2px;
-    }
-    .approvalStripCount{
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .approvalStripBody{
-      display:grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 10px;
-    }
-
-    .approvalCard{
-      display:flex;
-      gap:10px;
-      align-items:flex-start;
-      border:1px solid rgba(255,255,255,.08);
-      background: rgba(255,255,255,.03);
-      border-radius: 14px;
-      padding: 10px;
-    }
-    .approvalPoster{
-      width: 54px;
-      height: 80px;
-      border-radius: 10px;
-      object-fit: cover;
-      background: rgba(255,255,255,.06);
-      border:1px solid rgba(255,255,255,.08);
-      flex: 0 0 auto;
-    }
-    .approvalMain{
-      min-width:0;
-      flex:1 1 auto;
-    }
-    .approvalTitle{
-      font-weight: 800;
-      line-height:1.2;
-      margin-bottom:4px;
-    }
-    .approvalMeta{
-      font-size:12px;
-      color: var(--muted);
-      margin-bottom:8px;
-    }
-    .approvalActions{
-      display:flex;
-      gap:8px;
-    }
-    .approvalActions .btn{
-      min-width: 0;
-      padding: 8px 10px;
-    }
-
-    /* ---- QD: Sonarr missing highlight (safe override) ---- */
-    .card.missing{
-      border: 2px solid rgba(239,68,68,.85) !important;
-      box-shadow:
-        0 0 0 1px rgba(239,68,68,.35) inset,
-        0 18px 55px rgba(0,0,0,.40) !important;
-    }
-
-    /* ---- QD: section header fade line ---- */
-    /* CSS-only: draws the purple gradient line via .section-head::after */
-    .section-head{
-      display:flex !important;
-      align-items:center !important;
-      gap: 10px !important;          /* space between title and line */
-    }
-    .section-head .section-title{
-      flex: 0 0 auto !important;
-      width: auto !important;
-      min-width: 0 !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      white-space: nowrap;
-    }
-    /* Hide any old/manual line element if it exists from prior experiments */
-    .qd-hline{ display:none !important; }
-
-    .section-head::after{
-      content:"";
-      flex: 1 1 auto;
-      height: 2px;
-      border-radius: 999px;
-      opacity: .95;
-      transform: translateY(1px);
-
-      /* Fade out around ~2/3 across */
-      background: linear-gradient(
-        90deg,
-        rgba(168,85,247,.95) 0%,
-        rgba(106,163,255,.55) 35%,
-        rgba(168,85,247,.35) 55%,
-        rgba(168,85,247,0) 70%
-      );
-    }
-
-
-  /* --- NEW: Glow for newly arrived Sonarr episodes --- */
-  @keyframes qdNewEpPulse{
-    0%   { box-shadow: 0 14px 40px rgba(0,0,0,.45); }
-    50%  { box-shadow: 0 14px 40px rgba(0,0,0,.45), 0 0 18px rgba(255,102,204,.22), 0 0 44px rgba(170,110,255,.12); }
-    100% { box-shadow: 0 14px 40px rgba(0,0,0,.45); }
-  }
-  .card.newEp{
-    border-color: rgba(255,102,204,.20) !important;
-    background: linear-gradient(135deg, rgba(255,102,204,.10), rgba(170,110,255,.06), rgba(102,163,255,.03));
-    animation: qdNewEpPulse 3.4s ease-in-out infinite;
-  }
-
-
-    .statusDot{
-      width:10px;
-      height:10px;
-      border-radius:50%;
-      background: rgba(255,255,255,.35);
-      box-shadow: 0 0 0 rgba(0,0,0,0);
-      transition: background .18s ease, box-shadow .18s ease;
-      flex: 0 0 auto;
-    }
-    
-
-/* Status pill (unifies the old floating dot) */
-.statusPill{
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 999px;
-}
-.statusPill .statusDot{
-  position: relative;
-  top: 0;
-  left: 0;
-  transform: none;
-  margin: 0;
-}
-.statusPill .statusLabel{
-  font-weight: 700;
-  letter-spacing: .2px;
-  opacity: .92;
-}
-.statusDot.ok{
-      background: rgba(34,197,94,.92);
-      box-shadow: 0 0 10px rgba(34,197,94,.45);
-    }
-    .statusDot.loading{
-      background: rgba(255,255,255,.38);
-      box-shadow: 0 0 8px rgba(255,255,255,.14);
-    }
-    .statusDot.bad{
-      background: rgba(239,68,68,.92);
-      box-shadow: 0 0 10px rgba(239,68,68,.42);
-    }
-
-    .watchingStrip{
-      display:none;
-      margin: 0 0 14px 0;
-      border:1px solid rgba(255,255,255,.10);
-      background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.03));
-      border-radius:20px;
-      overflow:hidden;
-      box-shadow: var(--shadow);
-      backdrop-filter: blur(10px);
-    }
-    .watchingStrip.show{ display:block; }
-
-    .watchingStripHead{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      padding:10px 14px;
-      border-bottom:1px solid rgba(255,255,255,.07);
-      background: linear-gradient(180deg, rgba(124,92,255,.09), rgba(78,161,255,.03));
-    }
-
-    .watchingStripTitle{
-      font-size:12px;
-      font-weight:900;
-      color: rgba(255,255,255,.92);
-      letter-spacing:.35px;
-      text-transform:uppercase;
-    }
-
-    .watchingStripBody{
-      display:flex;
-      gap:10px;
-      overflow:auto;
-      padding:10px 12px;
-      align-items:stretch;
-    }
-
-    .watchingStripBody::-webkit-scrollbar{ height: 8px; }
-    .watchingStripBody::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.12); border-radius:999px; }
-
-    .watchingCard{
-      min-width: 320px;
-      max-width: 420px;
-      flex: 0 0 auto;
-      border:1px solid rgba(255,255,255,.08);
-      background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.12));
-      border-radius:16px;
-      padding:10px 12px;
-      display:flex;
-      flex-direction:column;
-      justify-content:center;
-      transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
-    }
-
-    .watchingCard.isPlaying{
-      border-color: rgba(124,92,255,.55);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.04),
-        0 0 0 1px rgba(124,92,255,.12),
-        0 10px 26px rgba(124,92,255,.12);
-    }
-
-    .watchingCard.isPaused{
-      border-color: rgba(255,110,110,.45);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.04),
-        0 0 0 1px rgba(255,110,110,.10),
-        0 10px 26px rgba(255,110,110,.10);
-    }
-
-    .watchingUser{
-      font-size:11px;
-      color: rgba(255,255,255,.62);
-      margin-bottom:4px;
-      font-weight:800;
-      letter-spacing:.2px;
-      text-transform:uppercase;
-    }
-
-    .watchingTitle{
-      font-size:18px;
-      font-weight:900;
-      color: rgba(255,255,255,.97);
-      line-height:1.1;
-      margin-bottom:4px;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-    }
-
-    .watchingMeta{
-      font-size:12px;
-      color: rgba(255,255,255,.72);
-      line-height:1.25;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      margin-bottom:7px;
-    }
-
-    .watchingProgressRow{
-      display:flex;
-      align-items:center;
-      gap:10px;
-    }
-
-    .watchingState{
-      flex:0 0 auto;
-      font-size:11px;
-      font-weight:900;
-      color: rgba(255,255,255,.88);
-      letter-spacing:.2px;
-      text-transform:uppercase;
-      min-width:58px;
-    }
-
-    .watchingProgress{
-      flex:1 1 auto;
-      height:8px;
-      border-radius:999px;
-      background: rgba(255,255,255,.10);
-      overflow:hidden;
-      box-shadow: inset 0 1px 2px rgba(0,0,0,.28);
-    }
-
-    .watchingProgressBar{
-      height:100%;
-      min-width: 10px;
-      border-radius:999px;
-      background: linear-gradient(90deg, #8a6cff, #4ea1ff);
-      box-shadow: 0 0 10px rgba(124,92,255,.35);
-    }
-
-    .watchingProgressText{
-      flex:0 0 auto;
-      font-size:11px;
-      font-weight:800;
-      color: rgba(255,255,255,.70);
-      min-width:34px;
-      text-align:right;
-    }
-
-    @media (max-width: 900px){
-      .watchingCard{
-        min-width: 280px;
-        max-width: 340px;
-      }
-      .watchingTitle{
-        font-size:16px;
-      }
-    }
-
-    .downloadStrip{
-      margin-top: 12px;
-      border: 1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.045);
-      border-radius: 16px;
-      box-shadow: var(--shadow2);
-      overflow: hidden;
-      display: none;
-    }
-    .downloadStrip.show{ display:block; }
-
-    .downloadStripHead{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:10px;
-      padding: 10px 14px;
-      border-bottom:1px solid rgba(255,255,255,.06);
-      background: rgba(0,0,0,.16);
-    }
-    .downloadStripTitle{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      font-size: 12.5px;
-      font-weight: 900;
-      letter-spacing:.2px;
-    }
-    .downloadDot{
-      width:8px;
-      height:8px;
-      border-radius:50%;
-      background: rgba(168,85,247,.95);
-      box-shadow: 0 0 10px rgba(168,85,247,.45);
-      flex:0 0 auto;
-    }
-    .downloadStripBody{
-      display:flex;
-      gap:10px;
-      overflow-x:auto;
-      padding: 10px 12px 12px;
-    }
-    .downloadStripBody::-webkit-scrollbar{ height: 8px; }
-    .downloadStripBody::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.12); border-radius:999px; }
-
-    .downloadMini{
-      min-width: 230px;
-      max-width: 230px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(0,0,0,.18);
-      border-radius: 14px;
-      padding: 10px 10px;
-    }
-    .downloadMini.tv{
-      border-color: rgba(59,130,246,.55);
-      box-shadow: inset 0 0 0 1px rgba(59,130,246,.12);
-    }
-    .downloadMini.movie{
-      border-color: rgba(250,204,21,.55);
-      box-shadow: inset 0 0 0 1px rgba(250,204,21,.12);
-    }
-    .downloadMiniTitle{
-      font-size: 13px;
-      font-weight: 850;
-      line-height: 1.2;
-      margin-bottom: 4px;
-      overflow:hidden;
-      white-space:nowrap;
-      text-overflow:ellipsis;
-    }
-    .downloadMiniMeta{
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.3;
-    }
-    .downloadMiniKind{
-      display:inline-flex;
-      align-items:center;
-      gap:6px;
-      font-size:11px;
-      font-weight:800;
-      letter-spacing:.2px;
-      color: rgba(255,255,255,.78);
-      margin-bottom:6px;
-    }
-    .downloadMiniBar{
-      height: 8px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.10);
-      overflow:hidden;
-      margin-top:8px;
-      border:1px solid rgba(255,255,255,.06);
-    }
-    .downloadMiniBarFill{
-      height:100%;
-      border-radius:999px;
-      background: linear-gradient(90deg, rgba(102,163,255,.90), rgba(168,85,247,.86));
-      width:0%;
-      transition: width .25s ease;
-    }
-    .downloadMiniFoot{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:10px;
-      margin-top:6px;
-      font-size:11.5px;
-      color: var(--muted);
-    }
-
-    .reqList{
-      display:grid;
-      gap:10px;
-      padding: 0;
-      margin: 0;
-    }
-    .reqRow{
-      display:grid;
-      grid-template-columns: 1fr auto;
-      gap:12px;
-      align-items:center;
-      padding: 12px 14px;
-      border:1px solid rgba(255,255,255,.08);
-      border-radius: 14px;
-      background: rgba(255,255,255,.035);
-    }
-    .reqLeft{
-      min-width:0;
-    }
-    .reqTitle{
-      font-size: 13.5px;
-      font-weight: 850;
-      line-height: 1.2;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .reqMeta{
-      margin-top:4px;
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.3;
-    }
-    .reqPill{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-width: 92px;
-      padding: 7px 10px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 900;
-      letter-spacing: .2px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.06);
-    }
-    .reqPill.pending{ border-color: rgba(245,158,11,.35); color: rgba(255,214,102,.96); }
-    .reqPill.processing{ border-color: rgba(59,130,246,.35); color: rgba(156,197,255,.98); }
-    .reqPill.available{ border-color: rgba(34,197,94,.35); color: rgba(158,243,167,.98); }
-
-    .airsTonightDot{
-      display:inline-block;
-      width:8px;
-      height:8px;
-      border-radius:50%;
-      background: rgba(168,85,247,.98);
-      box-shadow: 0 0 10px rgba(168,85,247,.55);
-      margin-right: 7px;
-      transform: translateY(-1px);
-      vertical-align: middle;
-    }
-
-
-.card.justAired{
-  border-color: rgba(170,110,255,.30) !important;
-  background: linear-gradient(
-      135deg,
-      rgba(170,110,255,.10),
-      rgba(255,120,200,.05),
-      rgba(102,163,255,.03)
-  );
-  box-shadow:
-      0 0 0 rgba(0,0,0,0),
-      0 0 18px rgba(170,110,255,.18),
-      0 0 40px rgba(170,110,255,.08);
-}
-
-
-/* --- QD: Legend popover --- */
-.pill.legendBtn{
-  display:flex; align-items:center; gap:10px;
-  cursor:pointer;
-  border:1px solid rgba(255,255,255,.10);
-  background: rgba(255,255,255,.06);
-}
-.pill.legendBtn:hover{ background: rgba(255,255,255,.08); }
-
-.legendDot{
-  width:10px; height:10px; border-radius:999px;
-  background: radial-gradient(circle at 30% 30%, rgba(168,85,247,.95), rgba(102,163,255,.45));
-  box-shadow: 0 0 18px rgba(168,85,247,.28);
-}
-
-.legendPop{
-  position:absolute;
-  top: 62px;
-  right: 220px;
-  width: 280px;
-  padding: 12px 12px;
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,.12);
-  background: rgba(10,12,16,.92);
-  box-shadow: 0 24px 70px rgba(0,0,0,.55);
-  backdrop-filter: blur(10px);
-  display:none;
-  z-index: 9998;
-}
-.legendPop.open{ display:block; }
-.legendPop .t{ font-weight: 900; margin-bottom: 8px; letter-spacing:.2px; }
-.legendPop .b{ color: rgba(255,255,255,.78); font-size: 13px; line-height: 1.35; }
-.legendPop .row{ display:flex; gap:10px; align-items:center; padding: 6px 0; }
-.legendPop .k{ width: 26px; text-align:center; opacity:.95; }
-
-
-/* --- QD: Just-aired glow pulse --- */
-@keyframes qdGlowPulse {
-  0%   { box-shadow: 0 0 0 1px rgba(170,110,255,.14), 0 18px 55px rgba(0,0,0,.35), 0 0 22px rgba(170,110,255,.18); }
-  50%  { box-shadow: 0 0 0 1px rgba(170,110,255,.22), 0 18px 55px rgba(0,0,0,.35), 0 0 30px rgba(170,110,255,.26); }
-  100% { box-shadow: 0 0 0 1px rgba(170,110,255,.14), 0 18px 55px rgba(0,0,0,.35), 0 0 22px rgba(170,110,255,.18); }
-}
-.card.justAired{ animation: qdGlowPulse 2.8s ease-in-out infinite; }
-
-
-    .actions .legendBtn,
-    .actions .statusPill{
-      display:inline-flex;
-      align-items:center;
-      gap:10px;
-    }
-    .actions .statusLabel{
-      font-weight: 800;
-      letter-spacing: .2px;
-    }
-
-
-/* --- Header polish tweaks --- */
-
-.actions .btn{
-  transition: transform .15s ease, box-shadow .15s ease;
-}
-
-.actions .btn:hover{
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(0,0,0,.25);
-}
-
-/* dim status text slightly so the dot stands out */
-.statusLabel{
-  opacity:.75;
-}
-
-
-
-
-/* --- Dashboard header refresh (Discover-inspired, sticky preserved) --- */
-.topbar{
-  position: sticky;
-  top: 14px;
-  z-index: 40;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:14px;
-  flex-wrap:wrap;
-
-  padding: 14px 16px;
-  margin-bottom: 16px;
-
-  border:1px solid rgba(255,255,255,.10);
-  border-radius: 26px;
-  background:
-    linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.02)),
-    rgba(10,12,18,.68);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.05),
-    0 16px 50px rgba(0,0,0,.30);
-}
-
-.brand{
-  display:flex;
-  align-items:center;
-  gap:14px;
-  min-width:0;
-  flex:1 1 auto;
-}
-
-.logo{
-  width:56px;
-  height:56px;
-  border-radius:16px;
-  border:1px solid rgba(255,255,255,.12);
-  background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.08),
-    0 10px 26px rgba(0,0,0,.26);
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  flex:0 0 auto;
-  overflow:hidden;
-}
-
-.logo img{
-  width:48px;
-  height:48px;
-  display:block;
-  object-fit: contain;
-  filter: drop-shadow(0 4px 10px rgba(0,0,0,.35));
-}
-
-.brand h1{
-  margin:0;
-  font-size:15px;
-  font-weight:900;
-  letter-spacing:.2px;
-  line-height:1.05;
-}
-
-.brand .sub{
-  margin-top:4px;
-  font-size:12.5px;
-  color: rgba(255,255,255,.72);
-  line-height:1.25;
-  letter-spacing:.15px;
-}
-
-.actions{
-  display:flex;
-  align-items:center;
-  justify-content:flex-end;
-  gap:10px;
-  flex-wrap:wrap;
-  flex:0 1 auto;
-}
-
-.actions .btn{
-  min-height:46px;
-  padding:11px 18px;
-  border-radius:18px;
-  font-weight:800;
-  font-size:14px;
-  letter-spacing:.1px;
-  transition: transform .15s ease, box-shadow .15s ease, background .15s ease, border-color .15s ease, filter .15s ease;
-}
-
-.actions .btn:hover{
-  transform: translateY(-1px);
-  box-shadow: 0 10px 24px rgba(0,0,0,.24);
-}
-
-.actions .btn.primary{
-  background: linear-gradient(135deg, rgba(124,92,255,.92), rgba(78,161,255,.92));
-  border:1px solid rgba(255,255,255,.10);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.08),
-    0 10px 26px rgba(0,0,0,.22);
-}
-
-.actions .btn.primary:hover{
-  filter: brightness(1.03);
-}
-
-.actions .btn.statusPill{
-  background: rgba(255,255,255,.045);
-  border:1px solid rgba(255,255,255,.10);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.04),
-    0 8px 22px rgba(0,0,0,.18);
-}
-
-.actions .btn.danger{
-  background: rgba(255,255,255,.03);
-  border:1px solid rgba(239,68,68,.28);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.03),
-    0 8px 22px rgba(0,0,0,.18);
-}
-
-.statusLabel{
-  opacity:.8;
-  font-weight:800;
-  letter-spacing:.15px;
-}
-
-
-
-/* --- Match Discover typography for dashboard title --- */
-
-.brand h1{
-  font-size: 22px;
-  font-weight: 900;
-  letter-spacing: .25px;
-  line-height: 1.05;
-}
-
-.brand .sub{
-  font-size: 14px;
-  color: rgba(255,255,255,.68);
-  margin-top: 4px;
-  line-height: 1.35;
-  letter-spacing: .15px;
-}
-
-
-
-/* --- Force dashboard brand text to match Discover font family --- */
-.brand h1,
-.brand .sub,
-.brand .sub strong{
-  font-family: ui-sans-serif, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji", sans-serif !important;
-}
-
-.brand h1{
-  margin: 0;
-  font-size: 22px;
-  font-weight: 900;
-  letter-spacing: .2px;
-  line-height: 1.05;
-}
-
-.brand .sub{
-  margin-top: 4px;
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(255,255,255,.68);
-  line-height: 1.35;
-  letter-spacing: .12px;
-}
-
-.brand .sub strong{
-  font-weight: 800;
-}
-
-
-
-/* =========================
-   MOBILE FOUNDATION (PHASE 1)
-   ========================= */
-@media (max-width: 768px){
-
-  .layout,
-  .appLayout,
-  .mainLayout,
-  .pageGrid {
-    display: block !important;
-  }
-
-  .sidebar,
-  .leftPane,
-  .navSidebar {
-    display: none !important;
-  }
-
-  .content,
-  .mainContent,
-  .pageContent {
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 0 12px !important;
-  }
-
-  .hero,
-  .headerCard {
-    padding: 16px !important;
-  }
-
-  .hero h1 {
-    font-size: 22px !important;
-  }
-
-  .hero p {
-    font-size: 14px !important;
-  }
-
-  .heroActions {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 10px;
-  }
-
-  .heroActions .btn {
-    width: 100%;
-  }
-
-  .heroMeta {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 8px;
-  }
-
-  .cardRow,
-  .carousel {
-    overflow-x: auto;
-    display: flex;
-    gap: 10px;
-    padding-bottom: 6px;
-  }
-
-  .cardRow::-webkit-scrollbar {
-    display: none;
-  }
-
-  .card {
-    min-width: 160px;
-  }
-
-  .modal {
-    align-items: flex-start !important;
-    padding-top: 20px;
-  }
-
-  .modalContent {
-    max-height: 80vh;
-    overflow-y: auto;
-  }
-
-  .contextMenu {
-    position: fixed !important;
-    bottom: 16px !important;
-    left: 12px !important;
-    right: 12px !important;
-    top: auto !important;
-    width: auto !important;
-    border-radius: 16px !important;
-  }
-
-  .field {
-    margin-bottom: 10px;
-  }
-
-  .field label {
-    font-size: 13px;
-  }
-
-}
-
-
-/* =========================
-   DASHBOARD MOBILE PASS 1
-   ========================= */
-@media (max-width: 768px){
-
-  html, body{
-    overflow-x: hidden !important;
-    max-width: 100vw !important;
-  }
-
-  .wrap{
-    padding: 10px 10px 28px !important;
-    max-width: 100% !important;
-  }
-
-  
-
-  .brand{
-    min-width: 0 !important;
-    gap: 12px !important;
-  }
-
-  .logo{
-    width: 44px !important;
-    height: 44px !important;
-    border-radius: 12px !important;
-  }
-
-  .logo img{
-    width: 40px !important;
-    height: 40px !important;
-  }
-
-  .brand h1{
-    font-size: 14px !important;
-    line-height: 1.05 !important;
-  }
-
-  .brand .sub{
-    font-size: 11px !important;
-    margin-top: 2px !important;
-  }
-
-  .pillrow{
-    grid-column: 1 / -1 !important;
-    justify-content: flex-start !important;
-    gap: 8px !important;
-    min-width: 0 !important;
-    overflow-x: auto !important;
-    flex-wrap: nowrap !important;
-    padding-bottom: 2px !important;
-    scrollbar-width: none;
-  }
-
-  .pillrow::-webkit-scrollbar{
-    display: none;
-  }
-
-  .pill{
-    flex: 0 0 auto !important;
-    padding: 7px 10px !important;
-    font-size: 11px !important;
-  }
-
-  .actions{
-    min-width: 0 !important;
-    gap: 8px !important;
-  }
-
-  .actions .btn{
-    padding: 9px 10px !important;
-    font-size: 12px !important;
-  }
-
-  .userMenu{
-    z-index: 10020 !important;
-  }
-
-  .userDropdown{
-    position: fixed !important;
-    top: 64px !important;
-    right: 10px !important;
-    left: 10px !important;
-    min-width: 0 !important;
-    width: auto !important;
-    z-index: 10030 !important;
-  }
-
-  .grid{
-    gap: 12px !important;
-    margin-top: 12px !important;
-  }
-
-  .section{
-    border-radius: 16px !important;
-    overflow: visible !important;
-  }
-
-  .section-head{
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 8px !important;
-    padding: 14px 14px 10px !important;
-  }
-
-  .section-title{
-    min-width: 0 !important;
-    width: 100% !important;
-  }
-
-  .section-title h2{
-    font-size: 15px !important;
-  }
-
-  .section-meta{
-    width: 100% !important;
-    justify-content: flex-start !important;
-    gap: 8px !important;
-  }
-
-  .chip{
-    padding: 6px 9px !important;
-    font-size: 11px !important;
-  }
-
-  .carousel-wrap{
-    padding: 10px 6px 12px !important;
-    overflow: visible !important;
-  }
-
-  .carousel{
-    gap: 10px !important;
-    padding: 4px 6px 12px !important;
-    overflow-x: auto !important;
-    overflow-y: visible !important;
-    scroll-padding-left: 6px !important;
-    scrollbar-width: none;
-  }
-
-  .carousel::-webkit-scrollbar{
-    display: none;
-  }
-
-  .card{
-    width: 158px !important;
-    min-width: 158px !important;
-    border-radius: 14px !important;
-  }
-
-  .navbtn{
-    display: none !important;
-  }
-
-  .poster{
-    aspect-ratio: 2 / 3 !important;
-  }
-
-  .userMenu,
-  .userDropdown,
-  .help-pop,
-  .menu,
-  .dropdown,
-  .popover,
-  .contextMenu{
-    z-index: 10030 !important;
-  }
-
-  .help-pop{
-    left: 0 !important;
-    right: auto !important;
-    width: min(360px, calc(100vw - 28px)) !important;
-  }
-
-  #qdSeerrSearchModal,
-  #qdSeerrTvChoiceModal{
-    z-index: 10040 !important;
-    align-items: flex-start !important;
-    padding: 14px !important;
-  }
-
-  #qdSeerrSearchModal > div,
-  #qdSeerrTvChoiceModal > div{
-    width: 100% !important;
-    max-width: 100% !important;
-    margin-top: 18px !important;
-    border-radius: 16px !important;
-  }
-}
-
-
-@media (max-width: 768px){
-
-  /* --- FIX HEADER LAYOUT --- */
-  .topbar{
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 10px !important;
-    padding: 12px !important;
-  }
-
-  .brand{
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-  }
-
-  .actions{
-    flex: 0 0 auto !important;
-  }
-
-  .pillrow{
-    width: 100% !important;
-    order: 3 !important;
-    overflow-x: auto !important;
-    flex-wrap: nowrap !important;
-  }
-
-  /* --- CRITICAL: FIX HAMBURGER CLICK --- */
-  .section,
-  .card,
-  .carousel,
-  .carousel-wrap{
-    position: relative;
-    z-index: 1 !important;
-  }
-
-  .topbar,
-  .userMenu,
-  .userDropdown,
-  .menu,
-  .dropdown,
-  .popover{
-    position: relative;
-    z-index: 10050 !important;
-  }
-
-  /* --- FORCE DROPDOWN ABOVE EVERYTHING --- */
-  .userDropdown{
-    position: fixed !important;
-    top: 70px !important;
-    right: 10px !important;
-    left: 10px !important;
-    z-index: 10060 !important;
-  }
-
-  /* --- CLICK FEEDBACK (buttons feel dead fix) --- */
-  .btn:active,
-  button:active{
-    transform: scale(0.96);
-    opacity: 0.85;
-  }
-
-}
-
-
-@media (max-width: 768px){
-
-  /* --- CARD ACTION MENU / HAMBURGER FIX --- */
-  .section,
-  .carousel-wrap,
-  .carousel,
-  .poster,
-  .body{
-    overflow: visible !important;
-  }
-
-  .carousel{
-    overflow-x: auto !important;
-    overflow-y: visible !important;
-    padding-top: 4px !important;
-    padding-bottom: 22px !important;
-  }
-
-  .card{
-    position: relative !important;
-    overflow: visible !important;
-    z-index: 2 !important;
-  }
-
-  /* When a card has an open action/menu state, raise it above neighbors */
-  .card:has(.menu.open),
-  .card:has(.dropdown.open),
-  .card:has(.popover.open),
-  .card:has(.contextMenu.open),
-  .card:has([aria-expanded="true"]){
-    z-index: 10080 !important;
-  }
-
-  /* Common menu/popover classes inside cards */
-  .card .menu,
-  .card .dropdown,
-  .card .popover,
-  .card .contextMenu,
-  .card [role="menu"]{
-    position: absolute !important;
-    z-index: 10090 !important;
-  }
-
-  /* If your card action menu uses a fixed layer, still keep it above everything */
-  .menu.open,
-  .dropdown.open,
-  .popover.open,
-  .contextMenu.open,
-  [role="menu"]{
-    z-index: 10090 !important;
-  }
-}
-
-
-
-
-/* =========================
-   MOBILE: REAL CARD MENU FIX
-   ========================= */
-@media (max-width: 768px){
-
-  /* The dashboard card action menu is .menu, not .contextMenu */
-  .card:has(.menu.open),
-  .card:has([aria-expanded="true"]){
-    z-index: 10070 !important;
-  }
-
-  .menu,
-  .menu.open{
-    z-index: 10080 !important;
-  }
-}
-
-
-/* =========================
-   MOBILE: CARD MENU AS BOTTOM SHEET
-   ========================= */
-@media (max-width: 768px){
-
-  .card:has(.menu.open),
-  .card:has([aria-expanded="true"]){
-    z-index: 10070 !important;
-  }
-
-  .menu.open{
-    position: fixed !important;
-    left: 12px !important;
-    right: 12px !important;
-    top: auto !important;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
-    width: auto !important;
-    max-width: none !important;
-    max-height: min(60vh, 420px) !important;
-    overflow-y: auto !important;
-    border-radius: 18px !important;
-    z-index: 10100 !important;
-    transform: none !important;
-    box-shadow: 0 24px 70px rgba(0,0,0,.55) !important;
-    backdrop-filter: blur(10px);
-  }
-
-  .menu.open::before{
-    content: "";
-    display: block;
-    width: 42px;
-    height: 4px;
-    border-radius: 999px;
-    background: rgba(255,255,255,.20);
-    margin: 8px auto 10px;
-  }
-}
-
-
-/* =========================
-   MOBILE: DETACHED MENU SHEET
-   ========================= */
-@media (max-width: 768px){
-  .menu.open{
-    border-radius: 18px !important;
-    box-shadow: 0 24px 70px rgba(0,0,0,.55) !important;
-  }
-  .menu.open::before{
-    content: "";
-    display: block;
-    width: 42px;
-    height: 4px;
-    border-radius: 999px;
-    background: rgba(255,255,255,.20);
-    margin: 8px auto 10px;
-  }
-}
-
-
-</style>
-</head>
-
-<body>
-  <div class="wrap">
-    <div class="topbar">
-      <div class="brand">
-        <div class="logo" aria-hidden="true"><img src="/static/icons/favicon.svg" alt=""></div>
-        <div>
-          <h1>QueueDeck</h1>
-          <div class="sub">Your <strong>local</strong> watch queue — clean, fast, and unified.</div>
-        </div>
-      </div>
-
-      <div class="pillrow"></div>
-
-      <div class="actions">
-        <button id="qdOpenSeerrSearch" class="btn primary" type="button">🔎 Search / Request</button>
-        <a class="btn primary" href="/discover">Discover</a>
-        <button class="btn statusPill" id="statusPill" type="button" title="Status">
-          <span class="statusDot" id="statusDot"></span>
-          <span class="statusLabel" id="statusText">Ready</span>
-        </button>
-        {% set username = (me.username if me and me.username else 'User') %}
-        {% set initial = (username[:1] | upper) %}
-        <div class="userMenu" id="userMenu">
-          <button class="userMenuBtn" id="userMenuBtn" type="button" aria-haspopup="menu" aria-expanded="false">
-            <span class="userAvatar">{{ initial }}</span>
-            <span class="userMenuName">{{ username }}</span>
-            <span class="userMenuChevron">▾</span>
-          </button>
-
-          <div class="userDropdown" id="userDropdown" role="menu">
-            <div class="userDropdownHead">
-              <div class="userDropdownTitle">{{ username }}</div>
-              <div class="userDropdownSub">QueueDeck user</div>
-            </div>
-
-            <a href="/settings" role="menuitem">Preferences</a>
-            <a href="/stats" role="menuitem">Statistics</a>
-            <a href="/hidden" role="menuitem">Hidden Items</a>
-            {% if me and me.get("is_admin") %}<a href="/admin/settings">Admin Settings</a>{% endif %}
-            <a class="danger" href="/logout" role="menuitem">Log out</a>
-          </div>
-        </div>
-      </div>
-
-  <div class="legendPop" id="legendPop" aria-hidden="true">
-    <div class="t">Legend</div>
-    <div class="b">
-      <div class="row"><span class="k">🟣</span><span>Airs tonight</span></div>
-      <div class="row"><span class="k">✨</span><span>Just aired (last 48h) glow</span></div>
-      <div class="row"><span class="k">🔴</span><span>Missing (aired but not downloaded)</span></div>
-      <div class="row"><span class="k">⬇</span><span>Downloading (appears in download strip)</span></div>
-    </div>
-  </div>
-
-    </div>
-
-
-    <div class="approvalStrip" id="approvalStrip">
-      <div class="approvalStripHead">
-        <div class="approvalStripTitle">Pending Request Approvals</div>
-        <div class="approvalStripCount" id="approvalCount">0 pending</div>
-      </div>
-      <div class="approvalStripBody" id="approvalStripBody"></div>
-    </div>
-
-    <div class="watchingStrip" id="watchingStrip">
-      <div class="watchingStripHead">
-        <div class="watchingStripTitle">Now Watching</div>
-      </div>
-      <div class="watchingStripBody" id="watchingStripBody"></div>
-    </div>
-
-    <div class="downloadStrip" id="downloadStrip">
-      <div class="downloadStripHead">
-        <div class="downloadStripTitle">
-          <span class="downloadDot"></span>
-          <span>Download Activity</span>
-        </div>
-        <div class="chip"><span id="downloadCount">0</span> item(s)</div>
-      </div>
-      <div class="downloadStripBody" id="downloadStripBody"></div>
-    </div>
-
-    <div class="grid" id="grid"></div>
-  </div>
-
-  <script>
     const $ = (sel, root=document) => root.querySelector(sel);
 
     function iconChevron(dir="right"){
       return dir==="left"
         ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5.5a1 1 0 0 1 0 1.4L10.4 12l5.1 5.1a1 1 0 1 1-1.4
 1.4l-5.8-5.8a1.2 1.2 0 0 1 0-1.7l5.8-5.8a1 1 0 0 1 1.4 0Z"/></svg>`
-        : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 18.5a1 1 0 0 1 0-1.4l5.1-5.1-5.1-5.1a1 1 0 1 1 1.4-
-1.4l5.8 5.8a1.2 1.2 0 0 1 0 1.7l-5.8 5.8a1 1 0 0 1-1.4 0Z"/></svg>`;
+        : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 18.5a1 1 0 0 1 0-1.4l5.1-5.1-5.1-5.1a1 1 0 1 1 1.4-1.4l5.8 5.8a1.2 1.2 0 0 1 0 1.7l-5.8 5.8a1 1 0 0 1-1.4 0Z"/></svg>`;
+    }
+
+    function updateDownloadNav(){
+      const strip = document.getElementById("downloadStrip");
+      const body = document.getElementById("downloadStripBody");
+      const nav = document.getElementById("downloadNav");
+      const prev = document.getElementById("downloadPrevBtn");
+      const next = document.getElementById("downloadNextBtn");
+      if (!strip || !body || !nav || !prev || !next) return;
+
+      const hasOverflow = (body.scrollWidth - body.clientWidth) > 8 && strip.classList.contains("show");
+      nav.style.display = hasOverflow ? "inline-flex" : "none";
+
+      if (!hasOverflow){
+        prev.style.display = "none";
+        next.style.display = "none";
+        return;
+      }
+
+      const maxScroll = Math.max(0, body.scrollWidth - body.clientWidth);
+      const left = body.scrollLeft || 0;
+
+      prev.style.display = left > 8 ? "inline-flex" : "none";
+      next.style.display = left < (maxScroll - 8) ? "inline-flex" : "none";
+    }
+
+    function bindDownloadNav(){
+      const body = document.getElementById("downloadStripBody");
+      const prev = document.getElementById("downloadPrevBtn");
+      const next = document.getElementById("downloadNextBtn");
+      if (!body || !prev || !next) return;
+
+      const step = () => Math.max(260, Math.floor(body.clientWidth * 0.9));
+
+      prev.onclick = () => body.scrollBy({ left: -step(), behavior: "smooth" });
+      next.onclick = () => body.scrollBy({ left: step(), behavior: "smooth" });
+
+      body.addEventListener("scroll", updateDownloadNav, { passive: true });
+      window.addEventListener("resize", updateDownloadNav);
+      window.addEventListener("load", updateDownloadNav);
+
+      if (typeof ResizeObserver !== "undefined"){
+        const ro = new ResizeObserver(() => updateDownloadNav());
+        ro.observe(body);
+      }
+
+      if (typeof MutationObserver !== "undefined"){
+        const mo = new MutationObserver(() => updateDownloadNav());
+        mo.observe(body, { childList: true, subtree: true, attributes: true });
+      }
+
+      setTimeout(updateDownloadNav, 0);
+      setTimeout(updateDownloadNav, 150);
+      setTimeout(updateDownloadNav, 400);
     }
 
     async function fetchJSON(url, opts = {}){
@@ -2166,16 +100,33 @@ border-radius:10px;
     function setStatus(ok, msg){
       const dot = document.getElementById("statusDot");
       const pill = document.getElementById("pill-status");
-      if (!dot) return;
+      const userBtn = document.getElementById("deckProfile");
 
-      dot.classList.remove("ok", "loading", "bad");
+      if (dot){
+        dot.classList.remove("ok", "loading", "bad");
 
-      if (ok === null){
-        dot.classList.add("loading");
-      } else if (ok) {
-        dot.classList.add("ok");
-      } else {
-        dot.classList.add("bad");
+        if (ok === null){
+          dot.classList.add("loading");
+        } else if (ok) {
+          dot.classList.add("ok");
+        } else {
+          dot.classList.add("bad");
+        }
+      }
+
+      // NEW: update user pill border
+      if (userBtn){
+        userBtn.classList.remove("status-ok","status-bad","status-loading");
+
+        if (ok === null){
+          userBtn.classList.add("status-loading");
+        } else if (ok){
+          userBtn.classList.add("status-ok");
+        } else {
+          userBtn.classList.add("status-bad");
+        }
+
+        userBtn.title = msg || (ok ? "All systems go" : "Error");
       }
 
       if (pill) pill.title = msg || (ok ? "OK" : "Error");
@@ -2536,7 +487,7 @@ function airsTonight(dateStr){
     }
 
     let qdWatchingLastPayload = "";
-    const qdIsAdmin = {{ "true" if (me and me.get("is_admin")) else "false" }};
+    const qdIsAdmin = document.getElementById("deck").dataset.admin === "1";
     const qdDashboardIsAdmin = qdIsAdmin;
 
     function renderWatchingStrip(items){
@@ -2553,12 +504,8 @@ function airsTonight(dateStr){
       }[ch] || ch));
 
       const rows = Array.isArray(items) ? items : [];
-      const payloadKey = JSON.stringify(rows);
-
-      if (payloadKey === qdWatchingLastPayload){
-        return;
-      }
-      qdWatchingLastPayload = payloadKey;
+      // Always re-render (state like pause/play may not change payload shape)
+      qdWatchingLastPayload = JSON.stringify(rows);
 
       if (!rows.length){
         strip.classList.remove("show");
@@ -2592,6 +539,13 @@ function airsTonight(dateStr){
       }).join("");
 
       strip.classList.add("show");
+      updateDownloadNav();
+      requestAnimationFrame(() => {
+        updateDownloadNav();
+        requestAnimationFrame(() => updateDownloadNav());
+      });
+      setTimeout(updateDownloadNav, 80);
+      setTimeout(updateDownloadNav, 220);
     }
 
     async function refreshWatchingStrip(){
@@ -2625,6 +579,8 @@ function airsTonight(dateStr){
       if (!arr.length){
         body.innerHTML = "";
         strip.classList.remove("show");
+        updateDownloadNav();
+        requestAnimationFrame(() => updateDownloadNav());
         return;
       }
 
@@ -2795,7 +751,7 @@ function airsTonight(dateStr){
       return `
         <div class="card" role="listitem" data-kind="seerr_request" data-sid="${escapeHTML(String(it.id || ""))}" data-mode="seerr_request">
           <div class="poster">
-            ${img ? `<img src="${img}" alt="">` : ``}
+            ${img ? `<img loading="lazy" decoding="async" src="${escapeHTML(img)}" alt="">` : ``}
           </div>
           <div class="card-body">
             <div class="title">${title}</div>
@@ -2814,6 +770,24 @@ function airsTonight(dateStr){
     }
 
     function renderMyRequests(items){
+      // Defensive dedupe: prevent duplicate Seerr request cards from rendering.
+      try {
+        const seen = new Set();
+        items = (items || []).filter((it) => {
+          const key = [
+            String(it.type || "").toLowerCase(),
+            String(it.tmdb_id || it.tmdbId || ""),
+            String(it.tvdb_id || it.tvdbId || ""),
+            String(it.title || "").trim().toLowerCase().replace(/\s+/g, " "),
+            String(it.season_text || "")
+          ].join("|");
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      } catch (_) {
+        items = items || [];
+      }
       const sec = document.getElementById("sec-my-requests");
       if (!sec) return 0;
 
@@ -2835,6 +809,18 @@ function airsTonight(dateStr){
       }
 
       car.innerHTML = arr.map(requestCardHTML).join("");
+
+      // Final DOM-level dedupe for My Requests carousel
+      const seenCards = new Set();
+      car.querySelectorAll("[data-kind='seerr_request']").forEach(card => {
+        const title = card.querySelector(".title")?.textContent || "";
+        const key = title.trim().toLowerCase().replace(/\s+/g, " ");
+        if (seenCards.has(key)) {
+          card.remove();
+        } else {
+          seenCards.add(key);
+        }
+      });
 
       wireMenus(car);
 
@@ -3041,7 +1027,6 @@ function airsTonight(dateStr){
              data-service-url="${canSeerrService ? escapeHTML(item.service_url || "") : ""}">
           ${canSeries ? `<button data-act="open-series"><span>Open Series</span><span class="muted">↗</span></button>` : ``}
           ${canJellyfin ? `<button data-act="mark-played"><span>Mark Played</span><span class="muted">✓</span></button>` : ``}
-          ${canJellyfin ? `<button data-act="mark-unplayed"><span>Mark Unplayed</span><span class="muted">↺</span></button>` : ``}
           <button data-act="snooze" data-seconds="86400"><span>Snooze 24h</span><span class="muted">⏱</span></button>
           <button data-act="snooze" data-seconds="604800"><span>Snooze 7d</span><span class="muted">⏱</span></button>
           <button data-act="snooze" data-seconds="2592000"><span>Snooze 30d</span><span class="muted">⏱</span></button>
@@ -3121,6 +1106,16 @@ function airsTonight(dateStr){
 
       const g = groups.get(key);
 
+      // Preserve explicit finale metadata across stacked episodes.
+      const currentFinale = String(g.finale_type || "").trim().toLowerCase();
+      const incomingFinale = String(item.finale_type || "").trim().toLowerCase();
+
+      if (incomingFinale === "series"){
+        g.finale_type = "series";
+      } else if (incomingFinale === "season" && currentFinale !== "series"){
+        g.finale_type = "season";
+      }
+
       g._episode_count = Number(g._episode_count || 1) + 1;
 
       const seasonNum = toNum(item.season_number ?? item.seasonNumber);
@@ -3196,12 +1191,39 @@ function airsTonight(dateStr){
 // Glow for newly arrived Sonarr episodes (recently aired)
       const isNewEp = (mode === "sonarr" || mode === "nextup_tv" || mode === "nextup_anime") && isRecentlyAired(item.air_date_utc || item.airDateUtc || item.airDate || item.premiere_date, NEW_EP_HOURS);
 
+      let sonarrBadge = "";
+      if (mode === "sonarr"){
+        const seasonNum = Number(item.season_number ?? item.seasonNumber);
+        const episodeNum = Number(item.episode_number ?? item.episodeNumber);
+        const finaleType = String(item.finale_type || "").toLowerCase();
+
+        // Premiere wins over finale.
+        // Finale badges require explicit Sonarr metadata.
+        if (seasonNum === 1 && episodeNum === 1){
+          sonarrBadge = "Series Premiere";
+        } else if (episodeNum === 1){
+          sonarrBadge = "Season Premiere";
+        } else if (finaleType === "series"){
+          sonarrBadge = "Series Finale";
+        } else if (finaleType === "season"){
+          sonarrBadge = "Season Finale";
+        }
+      }
+
+      const sonarrBadgeKind = sonarrBadge.includes("Premiere") ? "premiere" : "finale";
+      const sonarrBadgeHtml = sonarrBadge
+        ? `<div class="eventBadge ${sonarrBadgeKind}">${escapeHTML(sonarrBadge)}</div>`
+        : "";
+
       let cardClass = (isSonarrMissing || isRadarrMissing)
         ? (isRemaining ? "card small missing" : "card missing")
         : (isRemaining ? "card small" : "card");
 
       
       if (isJustAired && !isSonarrMissing){ cardClass += " justAired"; }
+
+      if (sonarrBadge === "Season Finale") cardClass += " eventFinale";
+      if (sonarrBadge === "Series Finale") cardClass += " eventSeriesFinale";
 
 if (isNewEp && !isSonarrMissing) cardClass += " newEp";
 const meta1 =
@@ -3356,15 +1378,16 @@ noopener">Play</a>` : `<span class="btn primary" style="opacity:.55;cursor:defau
       }
 
       const sonarrUrl = (mode === "sonarr" && item.series_id) ? `__SONARR__${item.series_id}` : "";
+      const radarrUrl = (mode === "radarr_missing" && item.tmdb_id) ? `__RADARR__${item.tmdb_id}` : "";
 
       return `
-        <div class="${cardClass}" role="listitem" data-kind="${escapeHTML(kind)}" data-sid="${escapeHTML(sid)}" data-mod
-e="${escapeHTML(mode)}">
+        <div class="${cardClass}" role="listitem" data-kind="${escapeHTML(kind)}" data-sid="${escapeHTML(sid)}" data-mode="${escapeHTML(mode)}">
           <div class="poster">
-            ${img ? `<img src="${img}" alt="">` : ``}
+            ${img ? `<img loading="lazy" decoding="async" src="${escapeHTML(img)}" alt="">` : ``}
           </div>
           <div class="card-body">
             <div class="title">${title}</div>
+            ${sonarrBadgeHtml}
             ${meta1 ? `<div class="meta">${escapeHTML(meta1)}</div>` : ``}
             ${qdMeta2 ? `<div class="meta">${escapeHTML(qdMeta2)}</div>` : ``}
             ${qdMeta3 ? `<div class="meta">${escapeHTML(qdMeta3)}</div>` : ``}
@@ -3378,7 +1401,7 @@ e="${escapeHTML(mode)}">
             <button class="btn ghost" type="button" data-action="menu">☰</button>
             ${openBtn}
           </div>
-          ${menuHTML(kind, {...item, _menu_id: sid, _sonarr: sonarrUrl})}
+          ${menuHTML(kind, {...item, _menu_id: sid, _sonarr: sonarrUrl, _radarr: radarrUrl})}
         </div>
       `;
     }
@@ -3539,25 +1562,11 @@ e="${escapeHTML(mode)}">
               return;
             }
 
-            if (act === "mark-unplayed"){
-              await fetchJSON("/api/jellyfin/mark-unplayed", {
-                method:"POST",
-                headers: {"Content-Type":"application/json"},
-                body: JSON.stringify({item_id: sid})
-              });
-              card.remove();
-              closeAllMenus();
-
-              qdLoadAllGeneration++;
-              setTimeout(() => { try { loadAll(); } catch(_) {} }, 120);
-              setTimeout(() => { try { loadAll(); } catch(_) {} }, 1400);
-
-              return;
-            }
-
             if (act === "open-series"){
+              const qdWin = qdOpenDeferredWindow();
               const j = await fetchJSON(`/api/jellyfin/open-series?item_id=${encodeURIComponent(sid)}`);
-              if (j && j.url) window.open(j.url, "_blank", "noopener");
+              if (j && j.url) qdNavigateDeferredWindow(qdWin, j.url);
+              else if (qdWin && !qdWin.closed) qdWin.close();
               closeAllMenus();
               return;
             }
@@ -3565,11 +1574,13 @@ e="${escapeHTML(mode)}">
             if (act === "open-sonarr"){
               const seriesId = (menu && menu.getAttribute("data-sonarr-series-id")) || "";
               if (seriesId){
+                const qdWin = qdOpenDeferredWindow();
                 const s = await fetchJSON("/settings/api");
                 const base = String((s.sonarr_url || "")).replace(/\/+$/,"");
                 const seriesSlug = (menu && menu.getAttribute("data-sonarr-series-slug")) || "";
-                  const target = String((seriesSlug || seriesId) || "").trim();
-                  if (base && target) window.open(`${base}/series/${target}`, "_blank", "noopener");
+                const target = String((seriesSlug || seriesId) || "").trim();
+                if (base && target) qdNavigateDeferredWindow(qdWin, `${base}/series/${target}`);
+                else if (qdWin && !qdWin.closed) qdWin.close();
               }
               closeAllMenus();
               return;
@@ -3579,9 +1590,11 @@ e="${escapeHTML(mode)}">
               if (act === "open-radarr"){
                 const tmdbId = (menu && menu.getAttribute("data-radarr-tmdb-id")) || "";
                 if (tmdbId){
+                  const qdWin = qdOpenDeferredWindow();
                   const s = await fetchJSON("/settings/api");
                   const base = String((s.radarr_url || "")).replace(/\/+$/,"");
-                  if (base) window.open(`${base}/movie/${tmdbId}`, "_blank", "noopener");
+                  if (base) qdNavigateDeferredWindow(qdWin, `${base}/movie/${tmdbId}`);
+                  else if (qdWin && !qdWin.closed) qdWin.close();
                 }
                 closeAllMenus();
                 return;
@@ -3669,6 +1682,31 @@ window.addEventListener("scroll", () => {
 
     let qdLoadAllGeneration = 0;
 
+    async function qdTimedFetch(label, fn){
+      const t0 = performance.now();
+      try{
+        const out = await fn();
+        const ms = Math.round(performance.now() - t0);
+        console.log(`[qd-load] ${label}: ${ms}ms`);
+        return out;
+      }catch(e){
+        const ms = Math.round(performance.now() - t0);
+        console.warn(`[qd-load] ${label} FAILED after ${ms}ms`, e);
+        throw e;
+      }
+    }
+
+    function getJellyfinPlayBase(){
+      try{
+        const s = window.__qdSettings || {};
+        let base = String(s.jellyfin_play_base_url || "").trim();
+        if (!base) base = String(s.jellyfin_url || "").trim();
+        return base.replace(/\/+$/, "");
+      }catch(_){
+        return "";
+      }
+    }
+
     async function loadAll(){
       const qdGen = ++qdLoadAllGeneration;
       try{
@@ -3678,9 +1716,7 @@ window.addEventListener("scroll", () => {
 
           
           // ---- QD_LIMITS: pull carousel limits from settings ----
-          let cfg = {};
-          try { cfg = await fetchJSON("/settings/api"); }
-          catch(e){ cfg = {}; }
+          const cfg = await qdTimedFetch("settings", () => fetchJSON("/settings/api"));
 const L = {
             cw: Number(cfg.limit_continue_watching ?? 12),
             tv: Number(cfg.limit_nextup_tv ?? 60),
@@ -3700,14 +1736,15 @@ const L = {
           L.cw = clamp(L.cw, 12); L.tv = clamp(L.tv, 60); L.an = clamp(L.an, 60); L.rem = clamp(L.rem, 30); L.ltv = clamp(L.ltv, 10); L.lta = clamp(L.lta, 10);
           L.rr = clamp(L.rr, 10); L.ru = clamp(L.ru, 15); L.rm = clamp(L.rm, 15); L.su = clamp(L.su, 60); L.sm = clamp(L.sm, 60); L.dl = clamp(L.dl, 12); L.sr = (Number.isFinite(L.sr) && L.sr >= 1 && L.sr <= 40) ? L.sr : 10;
           const hideDownloadActivity = String(cfg.hide_download_activity ?? "").trim().toLowerCase() === "1";
-const __qdSettings = await fetchJSON("/settings/api");
+
           if (qdGen !== qdLoadAllGeneration) return;
-          qdApplySectionHelp(__qdSettings);
-          const flags = qdApplyProviderVisibility(__qdSettings);
+          qdApplySectionHelp(cfg);
+          const flags = qdApplyProviderVisibility(cfg);
 
           if (!flags.hasJellyfin && !flags.hasSonarr && !flags.hasRadarr && !flags.hasSeerr){
             qdShowWelcomeSetupCard();
             setStatus(true, "Waiting for services to be configured");
+            document.dispatchEvent(new Event("deck:loaded"));
             return;
           }
 
@@ -3724,48 +1761,48 @@ const [
           radarrQueue,
           myRequests
         ] = await Promise.all([
-          flags.hasJellyfin
-            ? fetchJSON(`/api/jellyfin/continue-watching?limit=${L.cw}`)
+          flags.hasJellyfin && flags.prefs.show_sec_cw
+            ? qdTimedFetch("jellyfin/continue-watching", () => fetchJSON(`/api/jellyfin/continue-watching?limit=${L.cw}`))
             : Promise.resolve({ items: [] }),
 
           flags.hasJellyfin
-            ? fetchJSON(`/api/jellyfin/nextup/split?limit=${Math.max(L.tv, L.an)}`)
+            ? qdTimedFetch("jellyfin/nextup/split", () => fetchJSON(`/api/jellyfin/nextup/split?limit=${Math.max(L.tv, L.an)}`))
             : Promise.resolve({ tv_items: [], anime_items: [] }),
 
           flags.hasJellyfin
-            ? fetchJSON(`/api/jellyfin/series-remaining?limit=${L.rem}`).catch(e => { console.warn("series-remaining failed", e); return { items: [] }; }).catch(e => { console.warn("series-remaining failed", e); return { items: [] }; })
+            ? qdTimedFetch("jellyfin/series-remaining", () => fetchJSON(`/api/jellyfin/series-remaining?limit=${L.rem}`)).catch(e => { console.warn("series-remaining failed", e); return { items: [] }; })
             : Promise.resolve({ items: [] }),
 
           flags.hasJellyfin
-            ? fetchJSON(`/api/jellyfin/latest-unwatched-split?tv_limit=${L.ltv}&anime_limit=${L.lta}`).catch(e => { console.warn("latest-unwatched failed", e); return { tv_items: [], anime_items: [] }; }).catch(e => { console.warn("latest-unwatched failed", e); return { tv_items: [], anime_items: [] }; })
+            ? qdTimedFetch("jellyfin/latest-unwatched-split", () => fetchJSON(`/api/jellyfin/latest-unwatched-split?tv_limit=${L.ltv}&anime_limit=${L.lta}`)).catch(e => { console.warn("latest-unwatched failed", e); return { tv_items: [], anime_items: [] }; })
             : Promise.resolve({ tv_items: [], anime_items: [] }),
 
           flags.hasRadarr
-            ? fetchJSON(`/api/radarr/recent-unwatched?limit=${L.rr}`)
+            ? qdTimedFetch("radarr/recent-unwatched", () => fetchJSON(`/api/radarr/recent-unwatched?limit=${L.rr}`))
             : Promise.resolve({ items: [] }),
 
           flags.hasRadarr
-            ? fetchJSON(`/api/radarr/upcoming-missing?days=365&limit=120`)
+            ? qdTimedFetch("radarr/upcoming-missing", () => fetchJSON(`/api/radarr/upcoming-missing?days=365&limit=120`))
             : Promise.resolve({ items: [] }),
 
           flags.hasSonarr
-            ? fetchJSON(`/api/sonarr/upcoming?days=14&limit=${L.su}`)
+            ? qdTimedFetch("sonarr/upcoming", () => fetchJSON(`/api/sonarr/upcoming?days=14&limit=${L.su}`))
             : Promise.resolve({ items: [] }),
 
           flags.hasSonarr
-            ? fetchJSON(`/api/sonarr/missing?days=14&limit=${L.sm}`)
+            ? qdTimedFetch("sonarr/missing", () => fetchJSON(`/api/sonarr/missing?days=14&limit=${L.sm}`))
             : Promise.resolve({ items: [] }),
 
           (!hideDownloadActivity && flags.hasSonarr)
-            ? fetchJSON(`/api/sonarr/queue-summary?page_size=${L.dl}`).catch(() => ({ items: [] }))
+            ? qdTimedFetch("sonarr/queue-summary", () => fetchJSON(`/api/sonarr/queue-summary?page_size=${L.dl}`)).catch(() => ({ items: [] }))
             : Promise.resolve({ items: [] }),
 
           (!hideDownloadActivity && flags.hasRadarr)
-            ? fetchJSON(`/api/radarr/queue-summary?page_size=${L.dl}`).catch(() => ({ items: [] }))
+            ? qdTimedFetch("radarr/queue-summary", () => fetchJSON(`/api/radarr/queue-summary?page_size=${L.dl}`)).catch(() => ({ items: [] }))
             : Promise.resolve({ items: [] }),
 
           flags.hasSeerr
-            ? fetchJSON(`/api/seerr/my-requests?take=${L.sr}`).catch(() => ({ items: [] }))
+            ? qdTimedFetch("seerr/my-requests", () => fetchJSON(`/api/seerr/my-requests?take=${L.sr}`)).catch(() => ({ items: [] }))
             : Promise.resolve({ items: [] }),
         ]);
         if (qdGen !== qdLoadAllGeneration) return;
@@ -3848,7 +1885,7 @@ const [
         const nCW = renderCards("sec-cw", cwItems, "cw");
         {
           const sec = document.getElementById("sec-cw");
-          if (sec) sec.style.display = nCW > 0 ? "" : "none";
+          if (sec) sec.style.display = flags.prefs.show_sec_cw && nCW > 0 ? "" : "none";
         }
 
         const nTV = renderCards("sec-nextup-tv", tvItems, "nextup_tv");
@@ -3859,6 +1896,7 @@ const nREM = renderCards("sec-rem", remItems, "rem");
         const nLTA = flags.hasAnime ? renderCards("sec-latest-anime", ltaItems, "rem") : 0;
         const nRR = renderCards("sec-radarr-recent", rrItems, "radarr_recent");
         const nRM = renderCards("sec-radarr-missing", combinedRadarrItems, "radarr_missing");
+        console.log("QD reqItems", reqItems);
         const nREQ = renderMyRequests(reqItems);
 
         setCount("#chip-cw", nCW);
@@ -3873,8 +1911,11 @@ setCount("#chip-rem", nREM);
         setCount("#chip-my-requests", nREQ);
 
         if (qdGen !== qdLoadAllGeneration) return;
+        
         setStatus(true, "All systems go");
+        document.dispatchEvent(new Event("deck:loaded"));
       } catch (e){
+        
         console.error(e);
         setStatus(false, "Session expired / API error");
         showError("sec-cw", `${escapeHTML(e.message)} <br><br>If you were logged out, refresh and log back in.`);
@@ -3883,12 +1924,28 @@ setCount("#chip-rem", nREM);
 
     // Boot
     mountSections();
+    bindDownloadNav();
     wireHelpPopovers();
     let discoverWarmStarted = false;
 
     async function warmDiscoverInBackground(){
-      return;
-    });
+      if (discoverWarmStarted) return;
+
+      try{
+        const warmKey = "qd_discover_warm_started_v1";
+        if (sessionStorage.getItem(warmKey) === "1") return;
+
+        const runWarm = async () => {
+          if (discoverWarmStarted) return;
+          discoverWarmStarted = true;
+          sessionStorage.setItem(warmKey, "1");
+
+          try{
+            await fetch("/api/discover/warm", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              cache: "no-store"
+            });
           }catch(e){
             console.warn("discover warm failed", e);
           }
@@ -3911,50 +1968,10 @@ setCount("#chip-rem", nREM);
       }
     }
 
-    function qdDashboardLooksEmpty(){
-      try{
-        const ids = [
-          "chip-cw",
-          "chip-nextup-tv",
-          "chip-sonarr",
-          "chip-nextup-anime",
-          "chip-rem",
-          "chip-latest-tv",
-          "chip-latest-anime",
-          "chip-radarr-recent",
-          "chip-radarr-missing",
-          "chip-my-requests",
-        ];
-
-        let nonZero = 0;
-        for (const sel of ids){
-          const el = document.querySelector(sel.startsWith("#") ? sel : "#" + sel);
-          const txt = String(el?.textContent || "").trim();
-          const m = txt.match(/(\d+)/);
-          if (m && Number(m[1] || 0) > 0){
-            nonZero++;
-          }
-        }
-
-        const hasCards = document.querySelectorAll(".card").length > 0;
-        return !hasCards && nonZero === 0;
-      }catch(_){
-        return false;
-      }
-    }
-
-    async function qdBootstrapRetry(){
-      return;
-    }catch(e){
-        console.warn("[qd-bootstrap] retry skipped/failed", e);
-      }
-    }
-
     loadAll();
-
     if (qdIsAdmin){
       refreshWatchingStrip();
-      setInterval(refreshWatchingStrip, 5000);
+      setInterval(() => { if(!document.hidden) refreshWatchingStrip() }, 5000);
     } else {
       renderWatchingStrip([]);
     }
@@ -3965,7 +1982,7 @@ setCount("#chip-rem", nREM);
       let qdRefreshInFlight = false;
 
       async function qdRefreshTick(){
-        if (qdRefreshInFlight) return;
+        if (document.hidden || qdRefreshInFlight) return;
         qdRefreshInFlight = true;
         try{
           // Don't fight with an open menu; keep UX stable
@@ -4056,23 +2073,23 @@ function showMenuAtPoint(menuEl, x, y){
     function qdGetProviderFlags(settings){
       const hasJellyfin = !!(
         (settings?.jellyfin_url || "").trim() &&
-        (settings?.jellyfin_api_key || "").trim() &&
+        settings?.jellyfin_configured_key &&
         (settings?.jellyfin_user || "").trim()
       );
 
       const hasSonarr = !!(
         (settings?.sonarr_url || "").trim() &&
-        (settings?.sonarr_api_key || "").trim()
+        settings?.sonarr_configured_key
       );
 
       const hasRadarr = !!(
         (settings?.radarr_url || "").trim() &&
-        (settings?.radarr_api_key || "").trim()
+        settings?.radarr_configured_key
       );
 
       const hasSeerr = !!(
         (settings?.seerr_url || "").trim() &&
-        (settings?.seerr_api_key || "").trim()
+        settings?.seerr_configured_key
       );
 
       const hasAnime = hasJellyfin && !!(
@@ -4091,7 +2108,7 @@ function showMenuAtPoint(menuEl, x, y){
         if (el) el.style.display = on ? "" : "none";
       };
 
-      toggle("qdOpenSeerrSearch", flags.hasSeerr);
+      
       qdApplySectionOrder(settings);
 
       const isOn = (v, defaultOn = true) => {
@@ -4135,7 +2152,7 @@ function showMenuAtPoint(menuEl, x, y){
       toggle("sec-downloads", (flags.hasSonarr || flags.hasRadarr) && prefs.show_sec_downloads);
       toggle("sec-my-requests", flags.hasSeerr && prefs.show_sec_my_requests);
 
-      return flags;
+      return {...flags, prefs};
     }
 
     function qdShowWelcomeSetupCard(){
@@ -4179,6 +2196,33 @@ function qdSeerrEscape(s){
   return String(s || "").replace(/[&<>"']/g, m => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[m]));
+}
+
+function qdOpenDeferredWindow(){
+  try{
+    const w = window.open("", "_blank");
+    return w || null;
+  }catch(_){
+    return null;
+  }
+}
+
+function qdNavigateDeferredWindow(w, url){
+  try{
+    if (w && !w.closed){
+      try{ w.opener = null; }catch(_){}
+      w.location.replace(url);
+      return true;
+    }
+  }catch(_){}
+  try{
+    const w2 = window.open(url, "_blank");
+    if (w2){
+      try{ w2.opener = null; }catch(_){}
+      return true;
+    }
+  }catch(_){}
+  return false;
 }
 
 function qdApprovalEscape(s){
@@ -4445,6 +2489,22 @@ async function qdSeerrSendRequest(item, forcedDestination=null){
   }
 }
 
+function qdSeerrDedupeResults(items){
+  const seen = new Set();
+  return (Array.isArray(items) ? items : []).filter((item) => {
+    const key = [
+      String(item.media_type || "").toLowerCase(),
+      String(item.tmdb_id || ""),
+      String(item.tvdb_id || ""),
+      String(item.title || "").trim().toLowerCase().replace(/\s+/g, " "),
+      String(item.year || "")
+    ].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function qdSeerrResultCard(item){
   const poster = item.poster_url || "";
   const year = item.year || "";
@@ -4480,6 +2540,26 @@ function qdSeerrResultCard(item){
       </button>
     </div>
   `;
+}
+
+
+function qdSeerrRemoveDuplicateCards(){
+  const seen = new Set();
+  document.querySelectorAll("[data-seerr-card='1']").forEach(card => {
+    const key = [
+      String(card.getAttribute("data-media-type") || "").toLowerCase(),
+      String(card.getAttribute("data-tmdb-id") || ""),
+      String(card.getAttribute("data-tvdb-id") || ""),
+      String(card.getAttribute("data-title") || "").trim().toLowerCase().replace(/\s+/g, " "),
+      String(card.getAttribute("data-year") || "")
+    ].join("|");
+
+    if (seen.has(key)) {
+      card.remove();
+    } else {
+      seen.add(key);
+    }
+  });
 }
 
 async function qdSeerrHydrateSearchState(){
@@ -4577,7 +2657,8 @@ async function qdSeerrSearch(q){
     }
 
     status.textContent = "Found " + items.length + " result" + (items.length === 1 ? "" : "s") + ".";
-    box.innerHTML = items.map(qdSeerrResultCard).join("");
+    box.innerHTML = qdSeerrDedupeResults(items).map(qdSeerrResultCard).join("");
+    qdSeerrRemoveDuplicateCards();
     await qdSeerrHydrateSearchState();
 
     box.querySelectorAll("[data-seerr-request]").forEach(btn => {
@@ -4643,323 +2724,3 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-</script>
-
-<div id="qdSeerrSearchModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.68); z-index:9999; align-items:center; justify-content:center; padding:20px;">
-  <div style="width:min(1100px, 96vw); max-height:90vh; overflow:auto; background:#0f131a; border:1px solid rgba(255,255,255,.12); border-radius:18px; box-shadow:0 30px 80px rgba(0,0,0,.45); padding:18px;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px;">
-      <div>
-        <div style="font-size:18px; font-weight:800;">Search & Request</div>
-        <div style="font-size:13px; opacity:.72;">Search Seerr and request movies or shows from your dashboard.</div>
-      </div>
-      <button id="qdCloseSeerrSearch" class="btn secondary" type="button">Close</button>
-    </div>
-
-    <input
-      id="qdSeerrQuery"
-        autocomplete="off"
-        spellcheck="false"
-      type="text"
-      placeholder="Search movies or TV..."
-      style="width:100%; padding:12px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); color:#fff; outline:none;"
-    />
-
-    <div id="qdSeerrStatus" style="margin-top:10px; font-size:13px; opacity:.78;">Type 2+ characters to search.</div>
-    <div id="qdSeerrResults" style="margin-top:14px; display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:14px;"></div>
-  </div>
-</div>
-
-<div id="qdSeerrTvChoiceModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.68); z-index:10000; align-items:center; justify-content:center; padding:20px;">
-  <div style="width:min(720px, 96vw); background:#0f131a; border:1px solid rgba(255,255,255,.12); border-radius:18px; box-shadow:0 30px 80px rgba(0,0,0,.45); padding:18px;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px;">
-      <div>
-        <div id="qdSeerrTvChoiceTitle" style="font-size:17px; font-weight:800;">Choose TV destination</div>
-        <div style="font-size:13px; opacity:.72;">Select where this show should go.</div>
-      </div>
-      <button id="qdSeerrTvChoiceClose" class="btn secondary" type="button">Close</button>
-    </div>
-
-    <div id="qdSeerrTvChoiceList" style="display:grid; gap:10px;"></div>
-  </div>
-</div>
-
-  <script>
-    (function(){
-      const menu = document.getElementById("userMenu");
-      const btn = document.getElementById("userMenuBtn");
-      const dropdown = document.getElementById("userDropdown");
-      if (!menu || !btn || !dropdown) return;
-
-      function closeMenu(){
-        menu.classList.remove("open");
-        btn.setAttribute("aria-expanded", "false");
-      }
-
-      function openMenu(){
-        menu.classList.add("open");
-        btn.setAttribute("aria-expanded", "true");
-      }
-
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (menu.classList.contains("open")){
-          closeMenu();
-        } else {
-          openMenu();
-        }
-      });
-
-      document.addEventListener("click", (e) => {
-        if (!menu.contains(e.target)){
-          closeMenu();
-        }
-      });
-
-      document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape"){
-          closeMenu();
-        }
-      });
-    })();
-  </script>
-
-  <script>
-    (function(){
-      function qdFindContinueWatchingSection(){
-        const nodes = [...document.querySelectorAll("h1,h2,h3,.section-title h2,.section-title,.title")];
-        const heading = nodes.find(el => /^\s*continue watching\s*$/i.test(String(el.textContent || "").trim()));
-        if (!heading) return null;
-
-        return (
-          heading.closest("section") ||
-          heading.closest(".section") ||
-          heading.closest(".panel") ||
-          heading.closest(".widget") ||
-          heading.closest(".block") ||
-          heading.closest(".card") ||
-          heading.parentElement
-        );
-      }
-
-      function qdSectionHasRenderableItems(section){
-        if (!section) return false;
-
-        const itemSelectors = [
-          ".card",
-          ".posterCard",
-          ".poster",
-          ".tile",
-          ".mediaCard",
-          ".railItem",
-          ".item",
-          "[data-tmdb-id]",
-          "img"
-        ];
-
-        for (const sel of itemSelectors){
-          const found = [...section.querySelectorAll(sel)].filter(el => {
-            if (!el) return false;
-            if (el.closest("script,style,template")) return false;
-            if (el.matches("img")){
-              const src = String(el.getAttribute("src") || "").trim();
-              if (!src) return false;
-              if (/blank|placeholder/i.test(src)) return false;
-              return true;
-            }
-            return true;
-          });
-
-          if (found.length > 0) return true;
-        }
-
-        return false;
-      }
-
-      function qdSyncContinueWatchingVisibility(){
-        const section = qdFindContinueWatchingSection();
-        if (!section) return;
-
-        const hasItems = qdSectionHasRenderableItems(section);
-        section.classList.toggle("qdForceHideEmptyCW", !hasItems);
-      }
-
-      function qdInitContinueWatchingGuard(){
-        qdSyncContinueWatchingVisibility();
-
-        const obs = new MutationObserver(() => {
-          qdSyncContinueWatchingVisibility();
-        });
-
-        obs.observe(document.body, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-          attributeFilter: ["class", "style", "hidden", "src"]
-        });
-
-        window.addEventListener("load", qdSyncContinueWatchingVisibility);
-        setInterval(qdSyncContinueWatchingVisibility, 1500);
-      }
-
-      if (document.readyState === "loading"){
-        document.addEventListener("DOMContentLoaded", qdInitContinueWatchingGuard);
-      } else {
-        qdInitContinueWatchingGuard();
-      }
-    })();
-  </script>
-
-  <script>
-    (function(){
-      function qdText(el){
-        return String((el && el.textContent) || "").replace(/\s+/g, " ").trim().toLowerCase();
-      }
-
-      function qdIsContinueWatchingHeading(el){
-        if (!el) return false;
-        const txt = qdText(el);
-        return txt === "continue watching";
-      }
-
-      function qdFindContinueWatchingSectionFromNode(node){
-        if (!node || !(node instanceof Element)) return null;
-
-        if (qdIsContinueWatchingHeading(node)){
-          return (
-            node.closest("section") ||
-            node.closest(".section") ||
-            node.closest(".panel") ||
-            node.closest(".widget") ||
-            node.closest(".block") ||
-            node.closest(".shelf") ||
-            node.closest(".row") ||
-            node.parentElement
-          );
-        }
-
-        const headings = node.querySelectorAll
-          ? node.querySelectorAll("h1,h2,h3,.section-title h2,.section-title,.title,.section-head")
-          : [];
-
-        for (const h of headings){
-          if (qdIsContinueWatchingHeading(h)){
-            return (
-              h.closest("section") ||
-              h.closest(".section") ||
-              h.closest(".panel") ||
-              h.closest(".widget") ||
-              h.closest(".block") ||
-              h.closest(".shelf") ||
-              h.closest(".row") ||
-              h.parentElement
-            );
-          }
-        }
-
-        return null;
-      }
-
-      function qdSectionHasVisibleItems(section){
-        if (!section) return false;
-
-        const selectors = [
-          ".card",
-          ".posterCard",
-          ".poster",
-          ".tile",
-          ".mediaCard",
-          ".railItem",
-          ".item",
-          "[data-tmdb-id]",
-          "img"
-        ];
-
-        for (const sel of selectors){
-          const els = [...section.querySelectorAll(sel)];
-          for (const el of els){
-            if (!el) continue;
-            if (el.closest("script,style,template")) continue;
-
-            if (el.matches("img")){
-              const src = String(el.getAttribute("src") || "").trim();
-              if (!src) continue;
-              if (/blank|placeholder|data:image\/svg\+xml/i.test(src)) continue;
-              return true;
-            }
-
-            const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
-            if (!rect || rect.width > 0 || rect.height > 0){
-              return true;
-            }
-          }
-        }
-
-        return false;
-      }
-
-      function qdApplyContinueWatchingVisibility(section){
-        if (!section) return;
-        const hasItems = qdSectionHasVisibleItems(section);
-        section.classList.toggle("qdForceHideEmptyCW", !hasItems);
-      }
-
-      function qdPrimeHideContinueWatching(node){
-        const section = qdFindContinueWatchingSectionFromNode(node);
-        if (section){
-          // Hide immediately on insertion/rebuild, before later refresh logic settles.
-          section.classList.add("qdForceHideEmptyCW");
-
-          // Then allow reveal only if real content exists.
-          requestAnimationFrame(() => qdApplyContinueWatchingVisibility(section));
-          setTimeout(() => qdApplyContinueWatchingVisibility(section), 0);
-          setTimeout(() => qdApplyContinueWatchingVisibility(section), 120);
-        }
-      }
-
-      function qdInitContinueWatchingGuard(){
-        // Initial scan
-        qdPrimeHideContinueWatching(document.body);
-
-        const obs = new MutationObserver((mutations) => {
-          for (const m of mutations){
-            for (const node of m.addedNodes || []){
-              qdPrimeHideContinueWatching(node);
-            }
-
-            if (m.target && m.target.nodeType === 1){
-              const sec = qdFindContinueWatchingSectionFromNode(m.target);
-              if (sec){
-                qdApplyContinueWatchingVisibility(sec);
-              }
-            }
-          }
-        });
-
-        obs.observe(document.body, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-          attributeFilter: ["class", "style", "hidden", "src"]
-        });
-
-        // Safety passes for existing refresh cycle
-        setInterval(() => {
-          const sec = qdFindContinueWatchingSectionFromNode(document.body);
-          if (sec){
-            qdApplyContinueWatchingVisibility(sec);
-          }
-        }, 1000);
-      }
-
-      if (document.readyState === "loading"){
-        document.addEventListener("DOMContentLoaded", qdInitContinueWatchingGuard);
-      } else {
-        qdInitContinueWatchingGuard();
-      }
-    })();
-  </script>
-</body>
-
-
-</html>

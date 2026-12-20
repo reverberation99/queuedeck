@@ -291,7 +291,7 @@ def _jellyfin_play_base() -> str:
     return internal
 
 def _jellyfin_headers(api_key: str) -> Dict[str, str]:
-    return {"X-Emby-Token": api_key}
+    return {"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'}
 
 def _jellyfin_username() -> str:
     return _cfg("jellyfin_user", "JELLYFIN_USER", "").strip()

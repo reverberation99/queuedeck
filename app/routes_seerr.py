@@ -492,6 +492,7 @@ def api_seerr_my_requests():
                 return {}
 
         out = []
+        seen_requests = set()
         for item in results:
             req_by = item.get("requestedBy") or {}
             if str(req_by.get("id") or "") != str(seerr_user_id):
@@ -557,6 +558,23 @@ def api_seerr_my_requests():
                         season_text = f"Season {nums[0]}"
                     else:
                         season_text = f"Seasons {nums[0]}-{nums[-1]}"
+
+            title_key = " ".join(str(title or "").strip().lower().split())
+            dedupe_key = (
+                media_type,
+                str(tmdb_id or ""),
+                str(tvdb_id or ""),
+                season_text,
+            )
+            fallback_dedupe_key = (
+                media_type,
+                title_key,
+                season_text,
+            )
+            if dedupe_key in seen_requests or fallback_dedupe_key in seen_requests:
+                continue
+            seen_requests.add(dedupe_key)
+            seen_requests.add(fallback_dedupe_key)
 
             out.append({
                 "id": item.get("id"),
@@ -1191,7 +1209,7 @@ def api_seerr_watchlist():
 
                 series_status = _tv_status_label(series_row, request_status)
                 finale_type = str(display_ep.get("finale_type") or "").strip()
-                is_season_finale = finale_type.lower() in {"seasonfinale", "seriesfinale", "midseasonfinale"}
+                is_season_finale = finale_type.lower() in {"season", "series", "midseason", "seasonfinale", "seriesfinale", "midseasonfinale"}
                 is_missing = bool(missing_ep and not next_ep)
                 is_airing_soon = bool(next_ep) and _tv_airing_soon(str(next_ep.get("air_date") or ""))
 

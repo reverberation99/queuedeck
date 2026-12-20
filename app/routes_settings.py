@@ -287,7 +287,7 @@ def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
     try:
         r = requests.get(
             f"{base}/Users",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()
@@ -306,7 +306,7 @@ def _jellyfin_get_user_id(base: str, api_key: str, username: str) -> str:
     try:
         r = requests.get(
             f"{base}/Users",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()
@@ -330,7 +330,7 @@ def _jellyfin_list_users(jellyfin_url: str, api_key: str) -> dict:
     try:
         r = requests.get(
             f"{base}/Users",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()
@@ -371,7 +371,7 @@ def _jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -> dict
     try:
         r = requests.get(
             f"{base}/Users/{user_id}/Views",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()
@@ -428,6 +428,10 @@ def admin_settings_page():
 def settings_get():
     user_id = _current_user_id()
     data = _get_effective_settings(user_id)
+
+    for provider in ("jellyfin", "sonarr", "radarr", "seerr"):
+        key = data.pop(provider + "_api_key", "")
+        data[provider + "_configured_key"] = bool(str(key or "").strip())
 
     data["jellyfin_username"] = data.get("jellyfin_user", "")
     data["jellyfin_view_id"] = data.get("mytv_view_id", "")

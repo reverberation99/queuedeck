@@ -87,7 +87,7 @@ def jellyfin_primary(item_id: str):
 
     # Jellyfin supports Items/<id>/Images/Primary
     url = f"{base}/Items/{item_id}/Images/Primary?quality=90"
-    return _proxy_image(url, headers={"X-Emby-Token": api_key})
+    return _proxy_image(url, headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'})
 
 
 @bp.get("/img/jellyfin/series/<series_id>")
@@ -101,7 +101,7 @@ def jellyfin_series(series_id: str):
         return Response("Missing Jellyfin API key", status=500)
 
     url = f"{base}/Items/{series_id}/Images/Primary?quality=90"
-    return _proxy_image(url, headers={"X-Emby-Token": api_key})
+    return _proxy_image(url, headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'})
 
 
 # ---------------------------

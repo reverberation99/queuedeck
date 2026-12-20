@@ -1,0 +1,97 @@
+"""Run locally with playwright and Chromium. Uses only a temporary DB."""
+import os,tempfile,threading,logging,shutil,secrets
+from werkzeug.serving import make_server
+from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit
+logging.getLogger('werkzeug').setLevel(logging.ERROR)
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+ os.environ.update(DB_PATH=tmp+'/test.sqlite',SECRET_KEY=secrets.token_hex())
+ from app.app import app
+ server=make_server("127.0.0.1",0,app,threaded=True)
+ threading.Thread(target=server.serve_forever,daemon=True).start()
+ url='http://127.0.0.1:'+str(server.server_port)
+ browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"))
+ p=browser.new_page(viewport=dict(width=390,height=844),has_touch=True)
+ p.set_default_timeout(3500)
+ errors=[]
+ p.on("response",lambda r: print(r.status,r.url) if r.status>=400 else None)
+ p.on('pageerror',lambda e:errors.append(str(e)))
+ p.on('console',lambda m:print(m.text[:130]) if m.type=='error' else None)
+ p.goto(url+'/setup')
+ for k,v in dict(username='tester',password='TestPassword12',confirm_password='TestPassword12').items():p.fill('#'+k,v)
+ p.locator('form button').first.click()
+ import sqlite3
+ with sqlite3.connect(os.environ["DB_PATH"]) as db: db.execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES ('smoke','1')")
+ print(p.url,len(list(app.url_map.iter_rules())))
+ for path in ['/','/settings','/admin/users','/admin/settings','/hidden','/watchlist','/mobile','/stats','/discover','/admin/users/1/connections']:
+  r=p.goto(url+path)
+  p.wait_for_timeout(200)
+  print(path,r.status,p.evaluate('document.documentElement.scrollWidth'),errors)
+  if p.evaluate("document.documentElement.scrollWidth>innerWidth"): print(p.evaluate("[...document.querySelectorAll('body *')].filter(x=>x.getBoundingClientRect().right>innerWidth).slice(0,10).map(x=>x.className)"))
+  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+  assert r.ok and p.locator('#deck').count()
+ items=[dict(title='Series '+str(i),poster_url='/static/icons/icon-512.png',item_id=str(i),id=i,status='Pending',type='tv',progress_percent=27) for i in range(1,10)]
+ def mock(route):
+  path=urlsplit(route.request.url).path
+  if path=='/settings/api':data=dict.fromkeys(['jellyfin_url','jellyfin_configured_key','jellyfin_user','seerr_url','seerr_configured_key'],'test')
+  elif path in ['/api/jellyfin/continue-watching','/api/seerr/my-requests']:data=dict(items=items)
+  elif path=='/api/seerr/search':data=dict(results=[dict(title='Series 1',media_type='tv',year=2026,tmdb_id=10)])
+  elif path=='/api/discover/items':data=dict(ok=True,items=[dict(i,media_type='tv',tmdb_id=i['id']) for i in items])
+  elif path.startswith('/api/'):data=dict(items=[],ok=True)
+  else:return route.continue_()
+  route.fulfill(json=data)
+ p.route('**/*',mock)
+ p.goto(url)
+ p.wait_for_timeout(600)
+ print(p.locator('body').inner_text()[:400],errors)
+ p.screenshot(path=tmp+'/home.png')
+ if os.getenv('QD_SCREEN'):shutil.copy(tmp+'/home.png',os.getenv('QD_SCREEN'))
+ p.click('#steps button:last-child')
+ assert 'Series 2' in p.inner_text('#headline')
+ p.click('#toggleRail')
+ p.wait_for_selector('#rail')
+ p.click('#veil',position={'x':330,'y':300})
+ for w in [390,1280,320,768]:
+  p.set_viewport_size(dict(width=w,height=840))
+  for mode in ['grid','list','rows']:
+   p.click('[data-layout='+mode+']')
+   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   assert p.locator('#sec-cw .card').first.is_visible()
+   print(w,mode,p.evaluate('document.documentElement.scrollWidth'),p.locator('#sec-cw .card').first.bounding_box())
+ p.fill('#findTitle','Ser')
+ p.click('#hits button')
+ p.wait_for_selector('#qdSeerrSearchModal')
+ p.click('#qdCloseSeerrSearch')
+ p.click('#deckProfile')
+ p.wait_for_selector('#deck a[href="/logout"]')
+ p.keyboard.press("Escape")
+ p.click('#bell summary')
+ p.click('#markRead')
+ assert p.locator('#unread').is_hidden()
+ p.keyboard.press("Escape")
+ p.locator('#scale').fill('208')
+ p.reload()
+ p.wait_for_selector('#sec-cw .card')
+ assert p.locator('#scale').input_value()=='208'
+ assert p.locator('#sec-cw .card').first.bounding_box()['width']==208
+ p.set_viewport_size(dict(width=1280,height=800))
+ p.click('#toggleRail')
+ assert p.locator('#rail').bounding_box()['width']==76
+ p.set_viewport_size(dict(width=390,height=844))
+ p.goto(url+'/discover')
+ p.wait_for_selector('#discoverGrid .discoverItem',timeout=6500)
+ p.click("#filterDrawer summary")
+ assert p.locator("#discoverSource").is_visible()
+ p.click("#filterDrawer summary")
+ for mode in ['list','grid']:
+  p.click('[data-layout='+mode+']')
+  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+  print('Discover',mode,p.locator('.discoverItem').first.bounding_box())
+  if os.getenv('QD_SCREEN'):p.screenshot(path=os.getenv('QD_SCREEN')+mode+'.png')
+ p.fill('#findTitle','Ser')
+ p.click('#hits button')
+ p.wait_for_selector('#qdSeerrSearchModal')
+ print('errors',errors)
+ assert not errors
+ browser.close()
+ server.shutdown()

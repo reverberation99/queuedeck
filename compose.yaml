@@ -1,0 +1,25 @@
+name: queuedeck2dev
+services:
+  web:
+    build: .
+    image: queuedeck-local:dev
+    ports:
+      - "7078:7071"
+    volumes:
+      - devdata:/data
+    environment:
+      DB_PATH: /data/queuedb.sqlite
+      APP_NAME: QueueDeck 2.0 DEV
+      QD_COOKIE_NAME: queuedeck2_dev
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        if [ ! -s /data/.devkey ]; then python -c 'import secrets; print(secrets.token_hex(32))' > /data/.devkey; fi
+        export SECRET_KEY="$$(cat /data/.devkey)"
+        exec gunicorn -w 1 -k gthread --threads 8 --timeout 300 -b 0.0.0.0:7071 app.app:app
+volumes:
+  devdata:
+    external: true
+    name: queuedeck2dev_devdata

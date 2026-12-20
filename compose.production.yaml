@@ -1,0 +1,21 @@
+name: queuedeck2beta
+services:
+  web:
+    image: ${QD_IMAGE:?Set QD_IMAGE to the verified versioned image}
+    restart: unless-stopped
+    ports:
+      - "7079:7071"
+    volumes:
+      - ${QD_DATA:?Set QD_DATA to the existing absolute data directory}:/data
+    environment:
+      DB_PATH: /data/queuedb.sqlite
+      SESSION_COOKIE_SECURE: "${QD2_HTTPS_ONLY:-1}"
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        test -s /data/queuedb.sqlite
+        test -s /data/.key
+        export SECRET_KEY="$$(cat /data/.key)"
+        exec gunicorn -w 1 -k gthread --threads 8 --timeout 300 -b 0.0.0.0:7071 app.app:app

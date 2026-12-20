@@ -99,7 +99,7 @@ def _norm_title(s: str) -> str:
 
 def _jf_headers(api_key: str) -> dict[str, str]:
     return {
-        "X-Emby-Token": api_key,
+        "Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"',
         "Accept": "application/json",
     }
 
@@ -521,7 +521,6 @@ def _feedback_row_to_dict(row):
 @login_required
 def api_watchlist_feedback_get():
     _ensure_recommendation_tables()
-    _ensure_recommendation_tables()
     uid = _feedback_user_id()
     media_kind = _normalize_media_kind(request.args.get("media_kind"))
     media_key = _normalize_media_key(request.args.get("media_key"))
@@ -547,7 +546,6 @@ def api_watchlist_feedback_get():
 @bp.post("/api/watchlist/feedback")
 @login_required
 def api_watchlist_feedback_upsert():
-    _ensure_recommendation_tables()
     _ensure_recommendation_tables()
     uid = _feedback_user_id()
     if uid <= 0:
@@ -613,7 +611,6 @@ def api_watchlist_feedback_upsert():
 @bp.get("/api/watchlist/recommendations")
 @login_required
 def api_watchlist_recommendations():
-    _ensure_recommendation_tables()
     _ensure_recommendation_tables()
     rows = get_db().execute(
         """
@@ -688,7 +685,6 @@ def _lookup_user_by_username(username: str):
 @login_required
 def api_watchlist_recommend_direct():
     _ensure_recommendation_tables()
-    _ensure_recommendation_tables()
     uid = _feedback_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
@@ -739,7 +735,6 @@ def api_watchlist_recommend_direct():
 @login_required
 def api_watchlist_recommendation_state():
     _ensure_recommendation_tables()
-    _ensure_recommendation_tables()
     uid = _feedback_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
@@ -786,7 +781,6 @@ def api_watchlist_recommendation_state():
 @bp.get("/api/watchlist/recommended_to_you")
 @login_required
 def api_watchlist_recommended_to_you():
-    _ensure_recommendation_tables()
     _ensure_recommendation_tables()
     uid = _feedback_user_id()
     if uid <= 0:
@@ -891,7 +885,6 @@ def api_watchlist_recommended_to_you():
 @bp.get("/api/watchlist/recommendations_sent")
 @login_required
 def api_watchlist_recommendations_sent():
-    _ensure_recommendation_tables()
     _ensure_recommendation_tables()
     uid = _feedback_user_id()
     if uid <= 0:
@@ -1322,7 +1315,6 @@ def api_watchlist_community_ratings():
 @login_required
 def api_watchlist_notifications():
     _ensure_recommendation_tables()
-    _ensure_recommendation_tables()
     uid = _feedback_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
@@ -1369,7 +1361,6 @@ def api_watchlist_notifications():
 @bp.post("/api/watchlist/notifications/mark-seen")
 @login_required
 def api_watchlist_notifications_mark_seen():
-    _ensure_recommendation_tables()
     _ensure_recommendation_tables()
     uid = _feedback_user_id()
     if uid <= 0:

@@ -140,7 +140,7 @@ def _apply_event_feed_state(user_id: int, feed_key: str, items: list[dict], key_
 def _jf_get(base: str, api_key: str, path: str, params: dict | None = None, timeout: int = 25):
     r = requests.get(
         f"{base}{path}",
-        headers={"X-Emby-Token": api_key},
+        headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'},
         params=params or {},
         timeout=timeout,
     )

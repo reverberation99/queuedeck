@@ -37,7 +37,7 @@ def _jellyfin_username() -> str:
 
 def _headers(api_key: str) -> dict[str, str]:
     return {
-        "X-Emby-Token": api_key,
+        "Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"',
         "Accept": "application/json",
     }
 

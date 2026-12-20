@@ -195,7 +195,7 @@ def mobile_dashboard():
 def _jf_get(base: str, api_key: str, path: str, params: dict | None = None, timeout: int = 25):
     r = requests.get(
         f"{base}{path}",
-        headers={"X-Emby-Token": api_key},
+        headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'},
         params=params or {},
         timeout=timeout,
     )
@@ -416,9 +416,10 @@ def api_jellyfin_continue_watching():
 
         r = requests.get(
             f"{base}/Users/{user_id}/Items/Resume",
-            headers={"X-Emby-Token": api_key},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'},
             params={
                 "Limit": str(limit),
+                "IncludeItemTypes": "Episode,Movie",
                 "Fields": "PrimaryImageAspectRatio,ImageTags,DateCreated,Path,UserData",
             },
             timeout=20,
@@ -429,6 +430,8 @@ def api_jellyfin_continue_watching():
 
         cleaned = []
         for it in raw_items:
+            if it.get("Type") not in ("Episode", "Movie"):
+                continue
             ud = it.get("UserData") or {}
             primary_tag = (it.get("ImageTags") or {}).get("Primary")
 
@@ -655,7 +658,7 @@ def _latest_unwatched_series_split(tv_limit: int = 10, anime_limit: int = 10):
     def _jf_get(path: str, params: dict | None = None, timeout: int = 30):
         r = requests.get(
             f"{base}{path}",
-            headers={"X-Emby-Token": api_key},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'},
             params=params or {},
             timeout=timeout,
         )
@@ -855,21 +858,20 @@ def api_jellyfin_latest_unwatched_split():
 
 
 
-def _get_sonarr_season_counts(series_id):
+def _get_sonarr_finale_types(series_id):
     """
-    Return {seasonNumber: episode_count} for a Sonarr series.
-    Used for Season Finale / Series Finale badge detection.
+    Return {(seasonNumber, episodeNumber): finaleType}.
+    Use Sonarr's explicit finale metadata, never episode counts.
     """
     try:
         from app.clients.sonarr import _sonarr_get
         eps = _sonarr_get("/api/v3/episode", params={"seriesId": series_id}) or []
-        counts = {}
-        for ep in eps:
-            s = ep.get("seasonNumber")
-            if s is None:
-                continue
-            counts[s] = counts.get(s, 0) + 1
-        return counts
+        return {
+            (ep.get("seasonNumber"), ep.get("episodeNumber")):
+                str(ep.get("finaleType") or "").strip().lower()
+            for ep in eps
+            if ep.get("finaleType")
+        }
     except Exception:
         return {}
 
@@ -903,10 +905,9 @@ def sonarr_upcoming():
             season_number = it.get("seasonNumber")
 
             if series_id not in season_cache:
-                season_cache[series_id] = _get_sonarr_season_counts(series_id)
+                season_cache[series_id] = _get_sonarr_finale_types(series_id)
 
-            season_counts = season_cache.get(series_id, {}) or {}
-            stats = series.get("statistics") or {}
+            finale_types = season_cache.get(series_id, {}) or {}
 
             cleaned.append({
                 "series": series.get("title"),
@@ -921,9 +922,9 @@ def sonarr_upcoming():
                     f"/img/sonarr/series/{series.get('tvdbId')}.jpg"
                     if series.get("tvdbId") else None
                 ),
-                "season_episode_count": season_counts.get(season_number),
-                "series_status": series.get("status"),
-                "last_season_number": stats.get("seasonCount"),
+                "finale_type": finale_types.get(
+                    (season_number, it.get("episodeNumber")), ""
+                ),
             })
 
         cleaned.sort(key=lambda x: x.get("air_date_utc") or "")
@@ -973,10 +974,9 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
         seen.add(key)
 
         if series_id not in season_cache:
-            season_cache[series_id] = _get_sonarr_season_counts(series_id)
+            season_cache[series_id] = _get_sonarr_finale_types(series_id)
 
-        season_counts = season_cache.get(series_id, {}) or {}
-        stats = series_obj.get("statistics") or {}
+        finale_types = season_cache.get(series_id, {}) or {}
 
         tvdb_id = series_obj.get("tvdbId")
         poster_url = f"/img/sonarr/series/{tvdb_id}.jpg" if tvdb_id else None
@@ -991,9 +991,10 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
             "series_id": series_id,
             "series_slug": (series_obj.get("slug") or series_obj.get("titleSlug") or slug_map.get(series_id)),
             "poster_url": poster_url,
-            "season_episode_count": season_counts.get(season_number),
-            "series_status": series_obj.get("status"),
-            "last_season_number": stats.get("seasonCount"),
+            "finale_type": (
+                str(ep_obj.get("finaleType") or "").strip().lower()
+                or finale_types.get((season_number, episode_number), "")
+            ),
         })
 
     for ep in cal:

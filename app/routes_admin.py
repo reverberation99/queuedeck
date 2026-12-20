@@ -27,7 +27,7 @@ def _admin_jellyfin_list_users(jellyfin_url: str, api_key: str) -> dict:
     try:
         r = requests.get(
             f"{base}/Users",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()
@@ -65,7 +65,7 @@ def _admin_jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -
         # resolve user id
         r = requests.get(
             f"{base}/Users",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()
@@ -83,7 +83,7 @@ def _admin_jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -
         # load user views
         r = requests.get(
             f"{base}/Users/{user_id}/Views",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()
@@ -291,7 +291,7 @@ def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
     try:
         r = requests.get(
             f"{base}/Users",
-            headers={"X-Emby-Token": api_key.strip()},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
             timeout=10,
         )
         r.raise_for_status()

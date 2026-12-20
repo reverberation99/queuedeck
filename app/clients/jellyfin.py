@@ -93,7 +93,7 @@ def _anime_paths() -> List[str]:
 
 def _headers() -> Dict[str, str]:
     key = _api_key()
-    return {"X-Emby-Token": key} if key else {}
+    return {"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{key}"'} if key else {}
 
 
 def _get(url: str, params: Optional[Dict[str, Any]] = None, timeout: int = 25) -> Union[Dict[str, Any], List[Any]]:
@@ -154,7 +154,7 @@ def find_user_id_by_name(username: str, base_url: str = "", api_key: str = "") -
         import requests
         r = requests.get(
             f"{base}/Users",
-            headers={"X-Emby-Token": api_key},
+            headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'},
             timeout=20,
         )
         r.raise_for_status()

@@ -1,240 +1,25 @@
-# 🎬 QueueDeck
+# QueueDeck 2.0.0-rc.1
 
-> A fast, self-hosted media dashboard for tracking what to watch next — powered by Sonarr, Radarr, Jellyfin, and more.
+Release candidate built from the supplied 2.0.0-beta.1. Compare with the running source before rollout. This package contains application code and test fixtures only.
 
-QueueDeck brings all your media into one clean, modern interface so you can instantly see:
+## Deployment
 
-* 📺 What’s next to watch
-* 🎞️ Recently added movies
-* 📡 Upcoming episodes
-* ❗ Missing content
-* 🔥 Discover new shows and movies
+Run bash preflight.sh on homedocker to check project names, directories and /data mounts. Verify 7078 belongs to queuedeck2dev and its data volume is queuedeck2dev_devdata. Keep the original dev directory intact for rollback. Use bash deploy-dev.sh from this directory to replace only the 7078 web container. This uses the existing external development volume. Never direct that project to the 7079 database. Validate login, admin, permissions, settings, artwork, RSS and actual integrations. Restoring the previous dev build uses docker compose up -d --build in the original development directory.
 
-Built for homelab users who want something **faster, cleaner, and more customizable** than traditional dashboards.
+The production example retains the existing queuedeck2beta project name to avoid parallel writers. Use only after verifying the project name and backing up the live data directory including .key and SQLite while the beta is stopped. Set QD_DATA to the existing absolute 7079 data directory and QD_IMAGE to the verified image with an explicit version. The example defaults to secure cookies for HTTPS. Test sign-in via Caddy. A new cookie name requires a fresh login. Keep 7079 for FreshRSS. Verify the feed token over the trusted internal route without putting it in shell history or logs. Do not rerun the beta importer. To roll back, stop the candidate and start the saved beta Compose project with its original image and data. Keep an offline backup before switching.
 
----
+## Publishing
 
-# 🤖 AI Usage
+Review the staged branch before committing. Run python compatibility.py and python security_test.py with application dependencies installed. The optional smoke.py needs Playwright and Chromium. Build the image from this source with docker build -t reverberation99/queuedeck:2.0.0-rc.1 . and test the exact image before pushing its versioned tag. Confirm the destination and verify existing latest consumers have compatible data mounts and signing keys before promoting a separately versioned 2.0.0 build. Keep latest unchanged during RC testing.
 
-QueueDeck was developed with the assistance of AI tools to accelerate development, improve code quality, and iterate quickly on features.
+## Web configuration
 
-All logic, integrations, and architecture have been reviewed and tested in real-world homelab environments.
+Set a Cloudflare cache bypass rule scoped to the exact QueueDeck hostname. Verify the public login and authenticated responses have Cache-Control private, no-store and do not show a cache hit. For a proxied HTTPS origin verify certificate coverage and trust before enabling Full (strict). For Tunnel review the connector's service URL, TLS validation and hostname separately. Keep origin keys outside source, images and build contexts. Check the access policy against FreshRSS before introducing an interactive login challenge.
 
----
+## Local release workflow
 
-# ✨ Features
+Run bash deploy-dev.sh to check the named volume, build and test the dev image, capture a private SQLite backup and restart only 7078. On failed startup the helper attempts to restore the previous image. It never restores a database automatically.
 
-* 🎯 **Unified Dashboard**
-  * Continue Watching
-  * Next Up (Sonarr)
-  * Recently Added (Radarr)
-  * Upcoming Episodes
-  * Missing Content
-  * Download Activity (qBittorrent)
+Inspect git diff --cached and all staged paths before committing. Check for secrets manually, including existing Git history and workflows. Update app/VERSION and CHANGELOG.md in the reviewed commit for each new version. Run ./release.sh check on a clean tree to build from the committed files and run both Python checks inside the image. Use a Docker account with access to the repository.
 
-* 🔍 **Discover Page**
-  * Trending movies & TV
-  * Anime integration
-  * External metadata enrichment (TMDB)
-  * Direct request flow
-
-* 🔎 **Search & Request**
-  * Integrated Seerr search
-  * Request movies & shows without leaving QueueDeck
-  * Library-aware (shows “In Library”)
-
-* 📊 **Per-User Statistics**
-  * Watch history & streaks
-  * Completion rates
-  * Activity heatmaps
-  * Queue health metrics
-
-* 📡 **RSS Feeds (Unique Feature)**
-  * Export your queues as RSS feeds
-  * Use with external dashboards (Homepage, Homarr, etc.)
-  * Turn QueueDeck into a **data source**, not just a UI
-
-* 🧠 **Smart UI**
-  * Fast, minimal, modern design
-  * Card-based layout
-  * Smooth hover + interaction states
-
-* 🔐 **Authentication System**
-  * Secure login system
-  * Admin panel
-  * Login audit tracking
-  * Session protection
-
-* ⚙️ **Settings & Customization**
-  * Per-user limits
-  * Section visibility toggles
-  * Integration configuration
-
-* 🐳 **Docker-First**
-  * Simple deployment
-  * Lightweight image
-  * Works great behind reverse proxies
-
----
-
-# 📸 Screenshots
-
-## Dashboard
-![Dashboard](screenshots/dashboard.png)
-
-## Dashboard
-![Dashboard](screenshots/dashboard2.png)
-
-## Discover
-![Discover](screenshots/discover.png)
-
-## Search & Request
-![Search](screenshots/search.png)
-
-## Statistics
-![Stats Overview](screenshots/statistics.png)
-
-## Statistics More
-![Stats Detail](screenshots/statistics2.png)
-
----
-
-# ⚠️ Seerr Integration Notes
-
-> [!WARNING]
-> QueueDeck uses the Seerr API for search and request functionality.  
-> Due to Seerr API limitations, requests submitted via QueueDeck may bypass the normal Seerr approval workflow depending on your configuration.
-
-**What this means:**
-- Requests may be auto-approved
-- Behavior depends on your Seerr permissions + API key setup
-
-👉 Recommendation:
-- Use a trusted Seerr user/API key
-- Test behavior before exposing QueueDeck to other users
-
----
-
-# 🔒 Security
-
-QueueDeck is designed to be safely exposed behind a reverse proxy.
-
-* ✅ Gunicorn production server
-* ✅ Secure session cookies
-* ✅ Login rate limiting (anti brute-force)
-* ✅ Admin route protection
-* ✅ SSRF protection (Letterboxd RSS)
-* ✅ No secrets stored in repo
-
-> ⚠️ Strongly recommended: run behind a reverse proxy (Caddy / Nginx / Traefik)
-
----
-
-# 🌐 Reverse Proxy Example (Caddy)
-
-```caddy
-queuedeck.example.com {
-    reverse_proxy 192.168.1.52:7071
-
-    encode gzip zstd
-
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
-        X-Frame-Options "DENY"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' http: https:; frame-ancestors 'none';"
-    }
-}
-```
----
-
-# ⚠️ Known Issues / Limitations
-
-Discover Performance
-- The **Discover** page can be slow, especially immediately after a Docker container restart.
-- Initial loads may take longer due to:
-  - Cold API calls (TMDB, Jellyfin, Sonarr, Radarr, etc.)
-  - Cache warming / prefetch behavior
-- Performance typically improves after the first load as data becomes cached.
-
-Discover Prefetch Behavior
-- Background prefetching may continue briefly after initial load.
-- This can result in:
-  - Additional network activity
-  - Slight delays when switching filters rapidly
-
-Letterboxd Integration
-- Letterboxd sources are dynamically loaded.
-- In rare cases, they may not appear immediately after a restart until the first successful fetch.
-
-Anime Aggregate Filtering
-- Filtering in `anime_aggregate` mode may occasionally include:
-  - Already requested items
-  - Items already present in the library
-- This is due to edge cases in external API data and matching logic.
-
-Dashboard Initial Load
-- After a fresh container restart:
-  - Some sections may briefly appear empty or delayed
-  - Auto-retry logic is limited to avoid excessive API calls
-
----
-
-🧠 Notes
-- Most performance-related issues resolve naturally after initial usage.
-- Future improvements may include:
-  - Smarter caching
-  - Background warmers
-  - Optimized filtering pipelines
-
----
-
-## 🚀 Quick Start
-
-1. Launch QueueDeck  
-2. Create your admin user  
-3. Open **Admin Settings**
-
----
-
-### 🔍 Configure Discover
-
-In **Admin Settings**, configure your discovery sources:
-
-- Add your **TMDb API key** *(strongly recommended)*  
-- Add your **Trakt API key** *(optional, improves recommendations)*  
-- Add **Letterboxd RSS feeds** *(optional)*  
-
-After saving:
-- QueueDeck will automatically **prime Discover**
-- This generates suggestions and improves results (especially for anime titles)
-
----
-
-### 🔌 Configure Connections
-
-Next, connect your media services:
-
-1. Go to **Admin Settings**
-2. Click **User Management** (top of the page)
-3. Open the **Connections** tab
-
-From here you can:
-- Add **Jellyfin, Sonarr, Radarr, and Seerr** connections
-- Create additional users
-- Configure per-user connections
-
-Once configured, your dashboard will begin populating automatically.
-
----
-
-## 🧩 What Each Integration Does
-
-- **Jellyfin** → Your media library + playback status  
-- **Sonarr** → TV tracking + upcoming episodes  
-- **Radarr** → Movies + missing / upcoming releases  
-- **Seerr** → Request management system  
-- **TMDb** → Posters, metadata, and Discover data *(recommended)*  
-- **Trakt** → Trending content and recommendations *(optional)*  
-- **Letterboxd** → Curated lists and discovery feeds *(optional)*  
+./release.sh publish-dev requires dev and a prerelease version. It updates GitHub dev and the Docker version and dev tags after confirmation. ./release.sh publish-stable requires main and a stable version. It creates an annotated v-prefixed Git tag, pushes main and the tag together, then pushes the Docker version. Updating latest requires a second confirmation. Git and Docker publication are separate operations. Check both destinations if interrupted. Never reuse a published version.

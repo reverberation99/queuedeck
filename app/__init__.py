@@ -43,6 +43,7 @@ def create_app() -> Flask:
     )
 
     # sessions/login
+    app.config["SESSION_COOKIE_NAME"] = os.getenv("QD_COOKIE_NAME", "queuedeck2")
     app.secret_key = os.getenv("SECRET_KEY", "")
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -50,6 +51,14 @@ def create_app() -> Flask:
 
     # app version from repo file
     app.config["APP_VERSION"] = _read_app_version()
+
+    @app.after_request
+    def protect_responses(response):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        return response
 
     # sqlite cleanup hooks
     init_app(app)

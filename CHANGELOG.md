@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.1
+
+- Mobile dashboard, responsive navigation, search suggestions and notifications.
+- Keep provider keys server-side in /settings/api and disable response caching.
+
+
 All notable changes to this project will be documented in this file.
 
 ## v1.4.5 - 2026-05-04

@@ -1,0 +1,119 @@
+body.q2{--side:214px;--tile:188px;--mint:#67efd9;--edge:#2c3043;background:radial-gradient(ellipse at 40% 0,#1e1c37,transparent 720px),#0c0e16!important;color:#f3f4fe;font:15px/1.5 system-ui,sans-serif;margin:0;min-height:100vh}
+.q2.signed{padding:0 clamp(16px,3vw,56px) 48px calc(var(--side) + clamp(16px,3vw,56px))!important}
+.q2.signed>.wrap{margin:0!important;padding:0!important;width:100%!important;max-width:none!important}
+.q2 .topbar .userMenu,.q2 .topbar .logo,.q2 .topbar .logoBox,.q2 .topbar .pillrow,.q2.index .topbar .brand,.q2.index .topbar a[href="/discover"],.q2.discover .topbar .brand{display:none!important}
+.q2 .wrap>.topbar{position:relative!important;top:auto!important;background:none!important;padding:0!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;margin:0 0 16px!important;min-height:0!important;z-index:5!important}
+.q2 .btn,#deck :is(button,summary,input[type=search]){font:inherit;background:#1c2032;border:1px solid #34394e;border-radius:10px;padding:9px 13px;color:inherit;max-width:100%;cursor:pointer;box-sizing:border-box}
+.q2 .btn{font-size:14px;min-height:38px}
+.q2 .btn.primary,#deck #jump{background:#6947eb;border-color:#9273ff;color:white;font-weight:650}
+#deck :is(button,summary):hover,#deck [aria-pressed=true],.q2 .btn:hover{background:#37325f;border-color:#9989ff;color:var(--mint)}
+#deck [hidden]{display:none!important}
+#deck svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+#deck a{color:inherit;text-decoration:none}
+#deck :is(a,summary,button){touch-action:manipulation}
+#rail{position:fixed;inset:0 auto 0 0;width:var(--side);box-sizing:border-box;background:#10121efc;border-right:1px solid var(--edge);padding:18px 12px;z-index:10100;overflow:auto}
+#rail a,#deckbar,#rightDeck,#views,#steps,#deck summary,#views label{display:flex;align-items:center;gap:10px}
+#rail a{padding:12px;border-radius:12px;margin-bottom:5px;color:#aeb3cb;font-size:14px}
+#rail a:hover,#rail a[aria-current]{background:#302950;color:white}
+#rail a[aria-current] svg,#deck small,#deck summary b{color:var(--mint)}
+#rail .wordmark{font-size:22px;letter-spacing:-1px;color:white;margin-bottom:26px;padding:6px}
+#rail small{display:block;padding:18px 10px;font-size:11px;letter-spacing:1px}
+#deckbar{padding:20px 0;position:relative;z-index:10070}
+#rightDeck{margin-left:auto}
+#deck details,#finder{position:relative}
+#deck summary{list-style:none;height:44px}
+#deck summary::-webkit-details-marker{display:none}
+#deck button{min-height:42px}
+#deck #toggleRail{display:grid;place-items:center}
+#deck .popover2,#hits{position:absolute;top:calc(100% + 8px);right:0;background:#1b1c31;padding:16px;border-radius:14px;box-shadow:0 20px 54px #0008;border:1px solid #393950;min-width:190px;overflow:auto;max-height:55vh;overflow-wrap:anywhere}
+#deck .popover2 a,#deck .popover2 p{display:block;padding:10px 0;border-bottom:1px solid #36374e}
+#deck .popover2 a:hover{color:var(--mint)}
+#bell .popover2{width:min(300px,65vw);right:-65px}
+#finder{width:min(480px,52%)}#deck #findTitle{width:100%;cursor:text;font-size:16px}
+#hits{left:0;padding:6px}#hits button{display:block;text-align:left;width:100%;border:0;margin:2px 0}
+#feature{position:relative;display:flex;align-items:center;justify-content:space-between;gap:5%;isolation:isolate;overflow:hidden;border-radius:22px;background:linear-gradient(125deg,#25233e,#493890);min-height:310px;padding:3% 6% 54px 4%;box-sizing:border-box;touch-action:pan-y}
+#art,#feature:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+#art{filter:blur(13px);transform:scale(1.12);opacity:.76}
+#feature:after{content:'';z-index:-1;background:linear-gradient(90deg,#0d1020f7,#101225b8 43%,transparent 95%),linear-gradient(transparent 55%,#101123bf)}
+#cover{width:clamp(130px,15vw,196px);aspect-ratio:2/3;object-fit:cover;border-radius:14px;box-shadow:0 14px 42px #0007}
+#copy{min-width:0;overflow-wrap:anywhere}#origin{letter-spacing:.13em;text-transform:uppercase;font-weight:750;font-size:11px}
+#headline{font-size:clamp(26px,4vw,60px);line-height:1.04;letter-spacing:-.045em;margin:10px 0}
+#subtitle{color:#ced2e5;margin:12px 0 20px}
+#steps{position:absolute;bottom:7px;right:18px;font-size:13px}
+#steps button{font-size:22px;line-height:1;padding:4px 14px}
+#views{flex-wrap:wrap;margin:22px 0 15px}#views h1{margin:0 auto 0 0;font-size:24px;letter-spacing:-.035em}
+#views label{font-size:13px;color:#b6bcd3}#deck #scale{accent-color:var(--mint);width:105px;padding:0}
+#views button{font-size:14px}
+.q2.index #grid{display:block!important}
+.q2.index #grid .section{margin:0 0 24px;background:transparent;border:none;box-shadow:none;padding:0;overflow:visible}
+.q2.index #grid .carousel{gap:14px!important;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.q2.index #grid .carousel>.card{width:var(--tile)!important;min-width:0!important;flex:0 0 var(--tile)!important;scroll-snap-align:start}
+.q2 #grid .card,.q2 #discoverGrid .discoverItem{background-color:#161927;border:1px solid var(--edge);border-radius:15px}
+.q2 #grid .card .poster,.q2 #discoverGrid .discoverItem .poster{width:100%!important;height:auto!important;aspect-ratio:2/3!important}
+.q2 #grid .poster img,.q2 #discoverGrid .poster img{object-fit:cover;width:100%;height:100%}
+.q2.index:is(.gridMode,.listMode) #grid .carousel:not(:empty),.q2 #discoverGrid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile)),1fr))!important;gap:14px!important;overflow:visible!important}
+.q2.index:is(.gridMode,.listMode) #grid .carousel>.card,.q2 #discoverGrid .discoverItem{width:100%!important;max-width:none!important;min-width:0!important}
+.q2:is(.gridMode,.listMode) #grid .navbtn{display:none!important}
+body.q2.listMode.index #grid .carousel:not(:empty),body.q2.listMode #discoverGrid{grid-template-columns:minmax(0,1fr)!important}
+.q2.listMode #grid .card,.q2.listMode #discoverGrid .discoverItem{display:grid!important;grid-template-columns:calc(var(--tile)*.55) minmax(0,1fr);align-items:center;height:auto!important}
+.q2.listMode :is(#grid,#discoverGrid) .poster{grid-row:1/4;align-self:start}
+.q2.listMode :is(#grid,#discoverGrid) :is(.body,.card-body,.card-actions){grid-column:2;min-width:0;overflow-wrap:anywhere}
+.mobileBrand,#veil{display:none}
+@media(min-width:901px){body.fold{--side:76px}.fold #rail :is(strong,small){display:none}}
+@media(max-width:900px){
+body.q2.signed{padding:0 14px 42px!important}
+#rail{display:none}.drawer #rail,.mobileBrand{display:block}
+#deck #veil{position:fixed;inset:0;width:100%;height:100%;background:#030511aa;z-index:10099;border:0}.drawer #veil{display:block}
+#deckbar{flex-wrap:wrap;padding:12px 0}#finder{order:3;width:100%}
+#views h1{flex-basis:100%}#views{gap:8px;justify-content:space-between}#views button{padding:7px 10px}
+#deck #scale{width:72px}#feature{padding:22px 16px 58px;min-height:258px}#cover{width:27%}
+#deck #subtitle{font-size:13px}#views label{gap:4px}
+.q2 .wrap>.topbar{flex-wrap:wrap!important}
+.q2 input:not([type=range]),.q2 select{font-size:16px!important}
+}
+@media(prefers-reduced-motion:reduce){.q2 *{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+body.q2::before{content:none!important}
+#deck button,#deck summary{width:auto!important;min-width:0!important;flex:none!important}
+#deck #toggleRail{width:44px!important;padding:9px}
+#steps span{white-space:nowrap}
+#views>div{display:flex;gap:4px}
+#deck summary.status-bad{border-color:#ff8181}
+#deck summary.status-ok{border-color:#3ea897}
+#deck summary.status-loading{border-color:#e2b364}
+#deck #updates a{color:var(--mint)}
+body.q2.index .wrap>.topbar,body.q2.discover .wrap>.topbar{display:none!important}
+body.q2.index #grid .section-head{display:flex!important;align-items:center!important;flex-direction:row!important;justify-content:space-between!important;padding:10px 0!important}
+body.q2.index #grid .section-meta{width:auto!important;flex:none}
+body.q2.index #grid .card-actions{display:flex!important;flex-direction:row!important;gap:6px!important;padding:8px!important}
+body.q2.index #grid .card-actions .btn{width:auto!important;min-width:0!important;padding:8px 12px!important}
+body.q2.index #grid .card-actions .primary{flex:1}
+.q2 #grid .card.missing{border-color:#ef4444}
+body.q2 #qdSeerrSearchModal,body.q2 #qdSeerrTvChoiceModal{z-index:10200!important}
+@media(max-width:900px){
+.q2.stats .wrap *,.q2.admin_user_connections .wrap *{min-width:0!important;overflow-wrap:anywhere}
+.q2.stats .wrap .card,.q2.admin_user_connections .wrap .card{overflow-x:auto}
+.q2.stats .wrap .top-links,.q2.admin_user_connections .wrap .actions{flex-wrap:wrap!important}
+#views button{font-size:13px;padding:7px 9px}
+#views label{font-size:12px}
+#views #scale{width:65px}
+}
+#deck #views button[aria-pressed=true]{color:var(--mint);border-color:#9989ff;background:#37325f}
+#deck #toggleRail,#deck summary{height:44px}
+#deck #scale{cursor:pointer}
+.q2 #grid .card:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+@media(min-width:901px){#deck #finder{flex:1;max-width:550px}}
+#filterDrawer{background:#161927;border:1px solid var(--edge);border-radius:14px;padding:12px 16px}
+#filterDrawer summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--mint)}
+#filterDrawer[open] summary{margin-bottom:16px}
+.q2.discover .wrap>.card{padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;backdrop-filter:none!important}
+#filterDrawer .filters{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#filterDrawer #discoverReloadBtn{background:#6947eb;color:white;border-radius:10px}
+.q2 .tab.active{background:#302950!important;color:var(--mint)!important;border-color:#9989ff!important}
+@media(max-width:760px){
+#filterDrawer .filters{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+#filterDrawer .filters select{padding:8px;min-width:0}
+#filterDrawer .buttonField button{height:auto!important;white-space:normal!important}
+.q2 #discoverGrid .discoverItem .body{padding:9px;overflow-wrap:anywhere}
+.q2 #discoverGrid .rowTop,.q2 #discoverGrid .actions{flex-wrap:wrap}
+.q2 #discoverGrid .actions button{min-width:0;max-width:100%;white-space:normal}
+}

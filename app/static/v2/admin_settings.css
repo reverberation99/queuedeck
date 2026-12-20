@@ -1,0 +1,610 @@
+
+
+    .helpDot{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      width:18px;
+      height:18px;
+      margin-left:6px;
+      border-radius:50%;
+      background:rgba(255,255,255,.08);
+      font-size:12px;
+      cursor:pointer;
+      position:relative;
+    }
+
+    .helpDot .tip{
+      display:none;
+      position:absolute;
+      top:28px;
+      left:50%;
+      transform:translateX(-50%);
+      background:rgba(20,24,32,.95);
+      border:1px solid rgba(255,255,255,.12);
+      padding:10px 12px;
+      border-radius:10px;
+      font-size:12px;
+      line-height:1.4;
+      width:240px;
+      z-index:50;
+      box-shadow:0 10px 30px rgba(0,0,0,.5);
+    }
+
+    .helpDot:hover .tip,
+    .helpDot:focus .tip{
+      display:block;
+    }
+    
+      :root{
+        --bg0:#07090c;
+        --bg1:#0b0f14;
+        --card: rgba(255,255,255,.055);
+        --border: rgba(255,255,255,.10);
+        --text: rgba(255,255,255,.92);
+        --muted: rgba(255,255,255,.64);
+        --accent:#7c5cff;
+        --accent2:#4ea1ff;
+        --shadow: 0 20px 60px rgba(0,0,0,.55);
+      }
+
+      *{ box-sizing:border-box; }
+      html,body{ margin:0; min-height:100%; }
+      body{
+        font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(900px 600px at 15% 0%, rgba(124,92,255,.14), transparent 60%),
+          radial-gradient(900px 700px at 100% 0%, rgba(78,161,255,.10), transparent 55%),
+          linear-gradient(180deg, var(--bg0), var(--bg1));
+        padding: 28px;
+      }
+
+      .wrap{ max-width: 1180px; margin: 0 auto; }
+
+      .topbar{
+        display:flex;
+        justify-content:space-between;
+        align-items:flex-start;
+        gap:16px;
+        margin-bottom:18px;
+        flex-wrap:wrap;
+      }
+
+      .brand{
+        display:flex;
+        align-items:flex-start;
+        gap:16px;
+      }
+
+      .logo{
+        width:54px;
+        height:54px;
+        border-radius:12px;
+        display:grid;
+        place-items:center;
+        border:1px solid rgba(255,255,255,.12);
+        background: rgba(255,255,255,.05);
+        box-shadow: var(--shadow);
+        overflow:hidden;
+      }
+
+      .logo img{
+        width:50px;
+        height:50px;
+        display:block;
+                              object-fit: contain;
+object-fit: contain;
+object-fit: contain;
+}
+
+      h1{
+        margin:0;
+        font-size:22px;
+        line-height:1.1;
+        font-weight:900;
+        letter-spacing:.2px;
+      }
+
+      .sub{
+        margin:6px 0 0;
+        color:var(--muted);
+        font-size:14px;
+        line-height:1.35;
+      }
+
+      .top-links{
+        display:flex;
+        gap:10px;
+        flex-wrap:wrap;
+        align-items:center;
+      }
+
+      .btn, button{
+        border:none;
+        border-radius:16px;
+        padding:12px 18px;
+        min-height:46px;
+        font-weight:800;
+        color:#fff;
+        cursor:pointer;
+        text-decoration:none;
+        background: linear-gradient(135deg, var(--accent), var(--accent2));
+        font-size:14px;
+        line-height:1;
+        box-shadow:
+          inset 0 1px 0 rgba(255,255,255,.08),
+          0 10px 26px rgba(0,0,0,.22);
+      }
+
+      .btn.secondary, button.secondary{
+        background: rgba(255,255,255,.05);
+        border:1px solid rgba(255,255,255,.10);
+        box-shadow:
+          inset 0 1px 0 rgba(255,255,255,.04),
+          0 8px 22px rgba(0,0,0,.18);
+      }
+
+      .btn.secondary:hover, button.secondary:hover{
+        background: rgba(255,255,255,.09);
+        border-color: rgba(255,255,255,.16);
+        transform: translateY(-1px);
+      }
+
+      .card{
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(10px);
+        padding: 22px;
+        margin-bottom: 18px;
+      }
+
+      .statusRow{
+        display:flex;
+        align-items:center;
+        gap:10px;
+        flex-wrap:wrap;
+        margin-bottom:14px;
+      }
+
+      .status{
+        flex:1 1 260px;
+        min-width:240px;
+        padding:11px 14px;
+        border-radius:12px;
+        border:1px solid rgba(255,255,255,.10);
+        background: rgba(0,0,0,.18);
+        color: rgba(255,255,255,.84);
+        font-size:13px;
+      }
+
+      .status.ok{
+        border-color: rgba(80,200,120,.35);
+        background: rgba(80,200,120,.12);
+      }
+
+      .status.bad{
+        border-color: rgba(255,110,110,.35);
+        background: rgba(255,110,110,.12);
+      }
+
+      .miniCard{
+        padding:18px;
+        border-radius:16px;
+        border:1px solid rgba(255,255,255,.08);
+        background: rgba(0,0,0,.12);
+      }
+
+      .miniCardTitle{
+        font-size:16px;
+        font-weight:900;
+        margin-bottom:6px;
+      }
+
+      .miniCardSub{
+        color:var(--muted);
+        font-size:13px;
+        line-height:1.4;
+        margin-bottom:14px;
+      }
+
+      .miniHelpTip{
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        width:18px;
+        height:18px;
+        margin-left:8px;
+        border-radius:999px;
+        border:1px solid rgba(255,255,255,.14);
+        background: rgba(255,255,255,.05);
+        color: rgba(255,255,255,.78);
+        font-size:11px;
+        font-weight:900;
+        cursor:help;
+        vertical-align:middle;
+      }
+
+      .adminSettingsGrid{
+        display:grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap:14px;
+      }
+
+      .adminField, .field{
+        display:flex;
+        flex-direction:column;
+        gap:8px;
+      }
+
+      .sliderHead{
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        gap:10px;
+      }
+
+      .sliderValue{
+        min-width:56px;
+        text-align:right;
+        font-size:12px;
+        font-weight:900;
+        color: rgba(255,255,255,.78);
+        padding:6px 8px;
+        border-radius:999px;
+        background: rgba(255,255,255,.06);
+        border:1px solid rgba(255,255,255,.08);
+      }
+
+      input[type="range"]{
+        width:100%;
+        padding:0;
+        background:transparent;
+        border:none;
+        box-shadow:none;
+      }
+
+      .adminField.full{
+        grid-column: 1 / -1;
+      }
+
+      label{
+        font-size:12px;
+        font-weight:800;
+        color:rgba(255,255,255,.85);
+        letter-spacing:.2px;
+      }
+
+      input, textarea{
+        width:100%;
+        border:1px solid rgba(255,255,255,.14);
+        background: rgba(0,0,0,.28);
+        color:#fff;
+        border-radius:14px;
+        padding:12px 14px;
+        outline:none;
+      }
+
+      input:focus, textarea:focus{
+        border-color:rgba(120,140,255,.42);
+        box-shadow:0 0 0 3px rgba(120,140,255,.12);
+      }
+
+      .secretRow{
+        display:grid;
+        grid-template-columns: 1fr auto;
+        gap:8px;
+        align-items:center;
+      }
+
+      .adminHint{
+        font-size:12px;
+        color: rgba(255,255,255,.58);
+        line-height:1.35;
+      }
+
+      .feedEditor{
+        display:grid;
+        gap:10px;
+      }
+
+      .feedHeader, .feedRow{
+        display:grid;
+        grid-template-columns: 180px 1fr auto;
+        gap:10px;
+        align-items:center;
+      }
+
+      .feedHeader{
+        font-size:12px;
+        color:rgba(255,255,255,.60);
+        font-weight:800;
+      }
+
+      .feedRow input{
+        min-width:0;
+      }
+
+      .feedEmpty{
+        padding:12px 14px;
+        border-radius:14px;
+        border:1px dashed rgba(255,255,255,.12);
+        background: rgba(255,255,255,.03);
+        color: rgba(255,255,255,.55);
+        font-size:13px;
+      }
+
+      .feedToolbar{
+        margin-top:10px;
+      }
+
+      .userMenu{
+        position:relative;
+        display:flex;
+        align-items:center;
+        flex:0 0 auto;
+      }
+
+      .userMenuBtn{
+        display:inline-flex;
+        align-items:center;
+        gap:10px;
+        min-height:44px;
+        padding:8px 12px 8px 8px;
+        border-radius:999px;
+        border:1px solid rgba(255,255,255,.10);
+        background: rgba(255,255,255,.05);
+        color:#fff;
+        cursor:pointer;
+        box-shadow:
+          inset 0 1px 0 rgba(255,255,255,.04),
+          0 8px 22px rgba(0,0,0,.18);
+      }
+
+      .userAvatar{
+        width:30px;
+        height:30px;
+        border-radius:999px;
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        font-size:13px;
+        font-weight:900;
+        color:#fff;
+        background: linear-gradient(135deg, var(--accent), var(--accent2));
+      }
+
+      .userMenuName{
+        font-size:13px;
+        font-weight:800;
+        color: rgba(255,255,255,.92);
+        white-space:nowrap;
+      }
+
+      .userMenuChevron{
+        font-size:11px;
+        color: rgba(255,255,255,.72);
+        transition: transform .18s ease;
+      }
+
+      .userMenu.open .userMenuChevron{ transform: rotate(180deg); }
+
+      .userDropdown{
+        position:absolute;
+        right:0;
+        top:calc(100% + 10px);
+        min-width:220px;
+        border:1px solid rgba(255,255,255,.12);
+        background: rgba(10,12,18,.94);
+        backdrop-filter: blur(10px);
+        border-radius:16px;
+        box-shadow: 0 24px 70px rgba(0,0,0,.55);
+        padding:8px;
+        display:none;
+        z-index:30;
+      }
+
+      .userMenu.open .userDropdown{ display:block; }
+
+      .userDropdownHead{
+        padding:10px 12px 8px;
+        border-bottom:1px solid rgba(255,255,255,.08);
+        margin-bottom:6px;
+      }
+
+      .userDropdownTitle{
+        font-size:13px;
+        font-weight:900;
+        color: rgba(255,255,255,.94);
+      }
+
+      .userDropdownSub{
+        margin-top:3px;
+        font-size:12px;
+        color: rgba(255,255,255,.62);
+      }
+
+      .userDropdown a{
+        display:flex;
+        align-items:center;
+        padding:10px 12px;
+        border-radius:12px;
+        font-size:13px;
+        font-weight:700;
+        color: rgba(255,255,255,.88);
+        text-decoration:none;
+      }
+
+      .userDropdown a:hover{
+        background: rgba(255,255,255,.06);
+        color:#fff;
+      }
+
+      .userDropdown a.danger{
+        color: rgba(255,130,130,.95);
+      }
+
+      @media (max-width: 900px){
+        .adminSettingsGrid{ grid-template-columns: 1fr; }
+      }
+
+      @media (max-width:760px){
+        .userMenuName{ display:none; }
+        .userMenuBtn{ padding-right:10px; }
+      }
+
+      #loginSecurityCard .loginAuditStat{
+        border: 1px solid rgba(255,255,255,.05);
+        background: rgba(255,255,255,.008);
+        border-radius: 14px;
+        padding: 14px 16px;
+      }
+
+      #loginSecurityCard .loginAuditStat .stat-label{
+        color: rgba(255,255,255,.72);
+        font-size: 12.5px;
+        margin-bottom: 6px;
+      }
+
+      #loginSecurityCard .loginAuditStat .stat-value{
+        font-size: 28px;
+        line-height: 1;
+        font-weight: 800;
+        color: rgba(255,255,255,.96);
+      }
+
+      #loginSecurityCard .loginAuditMuted{
+        color: rgba(255,255,255,.68);
+      }
+
+      #loginSecurityCard .loginAuditTableWrap{
+        overflow: auto;
+        max-height: 260px;
+        border: 1px solid rgba(255,255,255,.05);
+        border-radius: 14px;
+        background: rgba(255,255,255,.006);
+      }
+
+      #loginSecurityCard table{
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+
+      #loginSecurityCard thead tr{
+        text-align: left;
+        background: rgba(255,255,255,.02);
+      }
+
+      #loginSecurityCard th,
+      #loginSecurityCard td{
+        padding: 10px;
+      }
+
+      #loginSecurityCard tbody td{
+        border-top: 1px solid rgba(255,255,255,.06);
+      }
+
+      #loginSecurityCard .btn{
+        transition: transform .08s ease, box-shadow .12s ease, background .12s ease, border-color .12s ease;
+      }
+
+      #loginSecurityCard .btn:hover{
+        box-shadow: 0 10px 24px rgba(0,0,0,.18);
+      }
+
+      #loginSecurityCard .btn:active{
+        transform: translateY(1px) scale(.985);
+      }
+
+    
+/* === FORCE TOOLTIP FIX === */
+.helpDot {
+  position: relative !important;
+}
+
+.helpDot .tip {
+  display: none !important;
+  position: absolute !important;
+  top: 28px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  background: rgba(20,24,32,.98) !important;
+  border: 1px solid rgba(255,255,255,.15) !important;
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  width: 240px !important;
+  z-index: 9999 !important;
+  box-shadow: 0 10px 30px rgba(0,0,0,.6) !important;
+  white-space: normal !important;
+}
+
+.helpDot:hover .tip,
+.helpDot:focus .tip {
+  display: block !important;
+}
+
+
+  /* ===== Mobile-safe user dropdown fix ===== */
+  .userMenu{
+    position: relative;
+    overflow: visible;
+  }
+
+  .userDropdown{
+    right: 0 !important;
+    left: auto !important;
+    max-width: min(320px, calc(100vw - 16px)) !important;
+    z-index: 9999 !important;
+    box-sizing: border-box !important;
+  }
+
+  @media (max-width: 760px){
+    .userDropdown{
+      right: 0 !important;
+      left: auto !important;
+      width: min(280px, calc(100vw - 16px)) !important;
+      max-width: calc(100vw - 16px) !important;
+      box-sizing: border-box !important;
+    }
+  }
+
+
+  /* ===== Mobile header/top-links cleanup ===== */
+  @media (max-width: 760px){
+    .top{
+      display: block !important;
+    }
+
+    .top .brand{
+      width: 100% !important;
+      max-width: 100% !important;
+      margin-bottom: 14px !important;
+    }
+
+    .top-links{
+      width: 100% !important;
+      display: flex !important;
+      justify-content: flex-end !important;
+      align-items: center !important;
+      gap: 10px !important;
+      flex-wrap: wrap !important;
+    }
+
+    .top-links > *{
+      flex: 0 0 auto !important;
+    }
+
+    .userMenu{
+      margin-left: auto !important;
+    }
+
+    .userMenuBtn{
+      margin-left: auto !important;
+    }
+  }
+
