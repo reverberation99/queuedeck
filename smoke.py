@@ -37,13 +37,17 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
   assert r.ok and p.locator('#deck').count()
  items=[dict(title='Series '+str(i),poster_url='/static/icons/icon-512.png',item_id=str(i),id=i,status='Pending',type='tv',progress_percent=27) for i in range(1,10)]
+ sessions=[dict(user='Viewer',title='Long title '*12,state='Paused',subtitle='Show • S01E06',progress_pct=32,poster_id="testposter",remaining_seconds=3672),dict(user='Viewer 2',title='Movie',state='Playing',progress_pct=49)]
  active_queue=[True]
  def mock(route):
   path=urlsplit(route.request.url).path
   observed.append(path)
+  if path=='/img/jellyfin/primary/testposter':
+   return route.fulfill(content_type='image/svg+xml',body='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"/>')
   if path=='/api/jellyfin/nextup/split':
    return route.fulfill(status=503,json={'ok':False})
   if path=='/settings/api':data=dict(show_sec_rem='0') | dict.fromkeys(['sonarr_url','sonarr_configured_key','jellyfin_url','jellyfin_configured_key','jellyfin_user','seerr_url','seerr_configured_key'],'test')
+  elif path=='/api/jellyfin/active-sessions':data=dict(ok=True,items=sessions)
   elif path=='/api/sonarr/missing':
    data=dict(items=[dict(series='Animal Control',title='Coyotes and Chicken Bones',episode_title='Coyotes and Chicken Bones',season_number=5,episode_number=12,finale_type='season',air_date_utc='2026-12-27'),dict(series='Other',episode_number=2,season_number=3)])
   elif path.endswith('/queue-summary'):
@@ -156,6 +160,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
   if width<901:p.click('#toggleRail')
   assert p.locator('#queueBadge').is_visible() and p.inner_text('#queueBadge')=='2'
   if width<901:p.click('#veil',position={'x':width-12,'y':300})
+ p.evaluate("document.body.classList.add('fold')")
+ p.wait_for_timeout(350)
+ for badge in ['#watchBadge','#queueBadge']:
+  assert p.locator(badge).evaluate("b=>{const a=b.closest('a').getBoundingClientRect(),r=b.getBoundingClientRect();return r.width>0 && r.top>=a.top-1 && r.bottom<=a.bottom+1}")
  p.click('[data-kind=tv]')
  assert p.locator('.transfer').count()==1
  p.click('[data-kind=all]')
@@ -165,6 +173,24 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  p.wait_for_selector('#queueEmpty')
  assert p.locator('#queueBadge').is_hidden() and p.locator('#rail a[href="/downloads"]').is_visible()
  print("Passed missing finale, mobile and collapsed queue badge, filters and empty state")
+ p.goto(url+'/now-watching')
+ p.wait_for_selector('.session.paused')
+ assert p.inner_text('#watchBadge.paused')=='2'
+ assert '1h 2 min left' in p.inner_text('.session.paused')
+ assert '%' not in p.inner_text('#sessions')
+ p.wait_for_function("document.querySelector('.sessionPoster img')?.naturalWidth>0")
+ for w in (1280,320,390):
+  p.set_viewport_size(dict(width=w,height=844))
+  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ sessions.pop(0)
+ p.click('#watchRefresh')
+ p.wait_for_selector('#watchBadge:not(.paused)',state='attached')
+ assert p.inner_text('#watchBadge')=='1'
+ sessions.clear()
+ p.click('#watchRefresh')
+ p.wait_for_selector('#watchBadge[hidden]',state='attached')
+ assert 'Nobody' in p.inner_text('#watchInfo')
+ print('Now Watching passed')
  print('errors',errors)
  assert not errors
  browser.close()

@@ -61,6 +61,18 @@ with tempfile.TemporaryDirectory() as folder:
     from app.downloads import summarize, progress
     from app import routes_dashboard
     from app.clients import sonarr
+    assert b.get('/now-watching').status_code == 302
+    assert a.get('/now-watching').status_code == 200
+    assert b.get('/api/jellyfin/active-sessions?all=1').json['items'] == []
+    fixture = dict(NowPlayingItem=dict(Id='episode',SeriesId='series',RunTimeTicks=600000000),
+                   PlayState=dict(PositionTicks=150000000,IsPaused=True))
+    with patch.object(routes_dashboard, '_cfg', return_value='mock'), patch.object(routes_dashboard, '_jf_get', return_value=[fixture]):
+        session = a.get('/api/jellyfin/active-sessions?all=1').json['items'][0]
+        assert session['poster_id']=='series' and session['remaining_seconds']==45
+        del fixture['NowPlayingItem']['SeriesId']
+        del fixture['NowPlayingItem']['RunTimeTicks']
+        session = a.get('/api/jellyfin/active-sessions?all=1').json['items'][0]
+        assert session['poster_id']=='episode' and session['remaining_seconds'] is None
     assert b.get('/downloads').status_code == 302
     assert b'queueBadge' not in b.get('/').data
     assert a.get('/downloads').status_code == 200

@@ -375,6 +375,11 @@ def api_jellyfin_active_sessions():
                 subtitle = year or (media_type.title() if media_type else "Video")
 
             out.append({
+                "poster_id": str(now_playing.get("SeriesId") or now_playing.get("Id") or ""),
+                "remaining_seconds": (
+                    (max(0, run_time_ticks - max(0, position_ticks)) + 9_999_999) // 10_000_000
+                    if run_time_ticks > 0 and playback.get("PositionTicks") is not None else None
+                ),
                 "user": user_name,
                 "title": title,
                 "subtitle": subtitle,
@@ -382,7 +387,7 @@ def api_jellyfin_active_sessions():
                 "progress_pct": progress_pct,
             })
 
-        return jsonify(ok=True, items=out[:limit])
+        return jsonify(ok=True, items=out if request.args.get("all") == "1" else out[:limit])
     except Exception as e:
         return jsonify(ok=False, error=public_error(e), items=[]), 500
 
@@ -1054,6 +1059,12 @@ def download_preferences():
     show = _user_setting("show_sec_downloads").lower() not in {"0","false","off","no"}
     hide = _user_setting("hide_download_activity").lower() in {"1","true","yes","on"}
     return {"queue_badge": show and not hide}
+
+
+@bp.get("/now-watching")
+@admin_required
+def now_watching_page():
+    return render_template("now_watching.html")
 
 
 @bp.get("/downloads")

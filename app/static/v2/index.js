@@ -423,79 +423,6 @@ function airsTonight(dateStr){
       );
     }
 
-    let qdWatchingLastPayload = "";
-    const qdIsAdmin = document.getElementById("deck").dataset.admin === "1";
-
-    function renderWatchingStrip(items){
-      const strip = document.getElementById("watchingStrip");
-      const body = document.getElementById("watchingStripBody");
-      if (!strip || !body) return;
-
-      const qdWatchEsc = (value) => String(value || "").replace(/[&<>"']/g, ch => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      }[ch] || ch));
-
-      const rows = Array.isArray(items) ? items : [];
-      // Always re-render (state like pause/play may not change payload shape)
-      qdWatchingLastPayload = JSON.stringify(rows);
-
-      if (!rows.length){
-        strip.classList.remove("show");
-        body.innerHTML = "";
-        return;
-      }
-
-      body.innerHTML = rows.map(item => {
-        const user = qdWatchEsc(item.user || "Unknown user");
-        const title = qdWatchEsc(item.title || "Unknown title");
-        const subtitle = qdWatchEsc(item.subtitle || "");
-        const rawState = String(item.state || "Playing");
-        const state = qdWatchEsc(rawState);
-        const progress = Math.max(0, Math.min(100, Number(item.progress_pct || 0)));
-        const stateClass = rawState.toLowerCase() === "paused" ? "isPaused" : "isPlaying";
-
-        return `
-          <div class="watchingCard ${stateClass}">
-            <div class="watchingUser">${user}</div>
-            <div class="watchingTitle">${title}</div>
-            <div class="watchingMeta">${subtitle || "&nbsp;"}</div>
-            <div class="watchingProgressRow">
-              <div class="watchingState">${state}</div>
-              <div class="watchingProgress">
-                <div class="watchingProgressBar" style="width:${progress > 0 ? progress : 0}%; min-width:${progress > 0 ? 10 : 0}px;"></div>
-              </div>
-              <div class="watchingProgressText">${progress}%</div>
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      strip.classList.add("show");
-    }
-
-    async function refreshWatchingStrip(){
-      if (!qdIsAdmin){
-        renderWatchingStrip([]);
-        return;
-      }
-
-      try{
-        const watchingResp = await fetch("/api/jellyfin/active-sessions?limit=20", { cache: "no-store" });
-        const watchingJson = await watchingResp.json().catch(() => ({ ok:false, items:[] }));
-        if (watchingResp.ok && watchingJson.ok){
-          renderWatchingStrip(watchingJson.items || []);
-        } else {
-          renderWatchingStrip([]);
-        }
-      }catch(_){
-        renderWatchingStrip([]);
-      }
-    }
-
     function reqStatusClass(v){
       const s = String(v || "").toLowerCase();
       if (s.includes("available")) return "available";
@@ -1693,12 +1620,6 @@ setCount("#chip-rem", nREM);
     }
 
     loadAll();
-    if (qdIsAdmin){
-      refreshWatchingStrip();
-      setInterval(() => { if(!document.hidden) refreshWatchingStrip() }, 5000);
-    } else {
-      renderWatchingStrip([]);
-    }
     warmDiscoverInBackground();
       // ---- QD_AUTO_REFRESH: refresh feeds every 60s (no full page reload) ----
       const QD_REFRESH_MS = 60_000;

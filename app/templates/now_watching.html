@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Now Watching · QueueDeck</title>
+<link rel="icon" href="/static/icons/favicon.svg">
+<link rel="stylesheet" href="/static/v2/deck.css">
+<link rel="stylesheet" href="/static/v2/watching.css">
+</head>
+<body class="q2 signed">
+{% include '_deck.html' %}
+<main id="watchPage">
+  <header>
+    <div><h1>Now Watching</h1><p id="watchInfo" role="status">Checking Jellyfin…</p></div>
+    <button type="button" class="btn" id="watchRefresh">Refresh</button>
+  </header>
+  <section id="sessions" aria-label="Jellyfin sessions"></section>
+</main>
+</body>
+</html>

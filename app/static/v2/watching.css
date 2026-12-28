@@ -1,0 +1,27 @@
+#watchPage{max-width:1060px;margin:clamp(12px,3vw,40px) auto}
+#watchPage header,.session header,.session footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#watchPage h1{margin:0;font-size:clamp(24px,4vw,36px);letter-spacing:-.04em}
+#watchPage p{margin:5px 0;color:#b9bfd6;font-size:14px}
+#watchRefresh{cursor:pointer;min-height:42px}
+#sessions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:16px;margin-top:24px}
+.session{--accent:#b3a1ff;--bar:linear-gradient(90deg,#8b6aff,#599dff);background:linear-gradient(125deg,#201f36,#141723);border:1px solid #725bbb;border-radius:18px;padding:14px;display:grid;grid-template-columns:104px minmax(0,1fr);gap:18px;overflow-wrap:anywhere}
+.session.paused{--accent:#ff9ca6;--bar:linear-gradient(90deg,#cd344e,#ff8181);border-color:#e35160;background:linear-gradient(125deg,#311e2a,#171823)}
+.session header{font-size:13px;font-weight:700;letter-spacing:.04em}
+.session header span{color:var(--accent);background:#0003;border-radius:24px;padding:6px 10px;white-space:nowrap}
+.session h2{font-size:20px;line-height:1.25;margin:20px 0 0}
+.session footer{margin-top:auto;padding-top:20px;font:700 14px system-ui;font-variant-numeric:tabular-nums}
+.session footer div{flex:1;height:7px;background:#ffffff18;border-radius:10px;overflow:hidden}
+.session footer i{display:block;height:100%;background:var(--bar);border-radius:inherit}
+
+.sessionPoster{position:relative;display:grid;place-items:center;align-self:center;aspect-ratio:2/3;background:#0e1120;color:var(--accent);border-radius:11px;overflow:hidden}
+.sessionPoster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sessionDetails{display:flex;flex-direction:column;min-width:0;padding:4px 0}
+.session footer span{white-space:nowrap}
+@media(max-width:530px){
+  .session{grid-template-columns:clamp(64px,20vw,92px) minmax(0,1fr);gap:12px;padding:12px}
+  .sessionPoster{align-self:start}
+  .session header{flex-wrap:wrap;gap:4px;font-size:12px}
+  .session h2{font-size:17px;margin-top:10px}
+  .session footer{padding-top:10px;flex-wrap:wrap;font-size:12px}
+  .session footer div{min-width:44px}
+}

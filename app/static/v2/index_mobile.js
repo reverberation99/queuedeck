@@ -88,93 +88,6 @@ function render(id, items, opts={}){
   }).join("");
 }
 
-function renderNowPlaying(id, items){
-  const el = document.getElementById(id);
-  if (!el) return;
-
-  const arr = Array.isArray(items) ? items : [];
-  if (!arr.length){
-    el.innerHTML = "";
-    return;
-  }
-
-  function qdNowProgress(it){
-    const raw = (
-      it.progress ??
-      it.progress_percent ??
-      it.position_percent ??
-      it.playback_percent ??
-      it.percent ??
-      it.percent_complete ??
-      it.Progress ??
-      it.ProgressPercent ??
-      0
-    );
-    const n = Number(raw);
-    return Math.max(0, Math.min(100, Number.isFinite(n) ? n : 0));
-  }
-
-  function qdNowPaused(it){
-    const s = String(
-      it.state ??
-      it.play_state ??
-      it.playState ??
-      it.player_state ??
-      it.playerState ??
-      ""
-    ).trim().toLowerCase();
-
-    return (
-      s === "paused" ||
-      s === "pause" ||
-      s === "stopped" ||
-      it.is_paused === true ||
-      it.paused === true ||
-      it.IsPaused === true
-    );
-  }
-
-  el.innerHTML = arr.map(it => {
-    const title =
-      it.title ||
-      it.NowPlayingItem?.Name ||
-      it.series ||
-      "Playing";
-
-    const user =
-      it.user ||
-      it.username ||
-      it.UserName ||
-      it.device ||
-      it.DeviceName ||
-      "";
-
-    const meta = [
-      it.series || it.SeriesName || "",
-      it.season || it.SeasonName || "",
-      it.episode || it.EpisodeName || ""
-    ].filter(Boolean).join(" • ");
-
-    const progress = qdNowProgress(it);
-    const paused = qdNowPaused(it);
-    const stateClass = paused ? "paused" : "playing";
-    const href = it.jellyfin_web_url || it.open_url || "#";
-
-    return `
-      <a class="nowCard ${stateClass}" href="${href}">
-        <div class="nowBody">
-          ${user ? `<div class="nowUser">${user}</div>` : ``}
-          <div class="nowTitle">${title}</div>
-          ${meta ? `<div class="nowMeta">${meta}</div>` : ``}
-          <div class="nowProgress">
-            <div class="nowProgressFill" style="width:${progress}%"></div>
-          </div>
-        </div>
-      </a>
-    `;
-  }).join("");
-}
-
 async function fetchJson(url, fallback={}){
   try{
     const r = await fetch(url, {
@@ -200,7 +113,6 @@ async function load(){
       upcomingMissingMovies,
       latestAnime,
       requested,
-      nowPlaying,
     ] = await Promise.all([
       fetchJson("/api/jellyfin/continue-watching", {}),
       fetchJson("/api/jellyfin/nextup/split", {}),
@@ -212,7 +124,6 @@ async function load(){
       fetchJson("/api/radarr/upcoming-missing?limit=20", {}),
       fetchJson("/api/jellyfin/latest-anime?limit=20", {}),
       fetchJson("/api/seerr/my-requests?take=20", {}),
-      fetchJson("/api/jellyfin/active-sessions?limit=6", {items:[]}),
     ]);
 
     const cwItems = qdArray(cw, "items", "Items");
@@ -245,8 +156,6 @@ const requestedItems =
   [];
 
 
-    const nowPlayingItems = qdArray(nowPlaying, "items", "Items");
-    renderNowPlaying("nowPlayingRow", nowPlayingItems);
     render("cwRow", cwItems, { showProgress: true });
     render("nextTvRow", nextTvItems);
     render("nextAnimeRow", nextAnimeItems);
@@ -258,7 +167,6 @@ const requestedItems =
     render("upcomingMissingMoviesRow", upcomingMissingMovieItems);
     render("requestedRow", requestedItems);
 
-    toggle("nowPlayingSection", nowPlayingItems);
     toggle("cwSection", cwItems);
     toggle("nextTvSection", nextTvItems);
     toggle("nextAnimeSection", nextAnimeItems);
