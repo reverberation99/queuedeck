@@ -88,28 +88,6 @@ function render(id, items, opts={}){
   }).join("");
 }
 
-function renderDownloads(id, items){
-  const el = document.getElementById(id);
-  if (!el) return;
-
-  const arr = Array.isArray(items) ? items : [];
-  if (!arr.length){
-    el.innerHTML = "";
-    return;
-  }
-
-  el.innerHTML = arr.map(it => `
-    <div class="downloadCard">
-      <div class="downloadKind">${it._kind || "Download"}</div>
-      <div class="downloadTitle">${it.series || it.title || "Item"}</div>
-      ${it.status ? `<div class="downloadMeta">${it.status}</div>` : ``}
-      <div class="downloadBar">
-        <div class="downloadFill" style="width:${Math.max(0, Math.min(100, Number(it.progress || 0)))}%"></div>
-      </div>
-    </div>
-  `).join("");
-}
-
 function renderNowPlaying(id, items){
   const el = document.getElementById(id);
   if (!el) return;
@@ -223,8 +201,6 @@ async function load(){
       latestAnime,
       requested,
       nowPlaying,
-      sonarrQ,
-      radarrQ
     ] = await Promise.all([
       fetchJson("/api/jellyfin/continue-watching", {}),
       fetchJson("/api/jellyfin/nextup/split", {}),
@@ -237,8 +213,6 @@ async function load(){
       fetchJson("/api/jellyfin/latest-anime?limit=20", {}),
       fetchJson("/api/seerr/my-requests?take=20", {}),
       fetchJson("/api/jellyfin/active-sessions?limit=6", {items:[]}),
-      fetchJson("/api/sonarr/queue-summary?page_size=6", {items:[]}),
-      fetchJson("/api/radarr/queue-summary?page_size=6", {items:[]})
     ]);
 
     const cwItems = qdArray(cw, "items", "Items");
@@ -272,11 +246,6 @@ const requestedItems =
 
 
     const nowPlayingItems = qdArray(nowPlaying, "items", "Items");
-    const downloads = [
-      ...qdArray(sonarrQ, "items", "Items").map(x => ({...x, _kind:"TV"})),
-      ...qdArray(radarrQ, "items", "Items").map(x => ({...x, _kind:"Movie"}))
-    ];
-
     renderNowPlaying("nowPlayingRow", nowPlayingItems);
     render("cwRow", cwItems, { showProgress: true });
     render("nextTvRow", nextTvItems);
@@ -288,7 +257,6 @@ const requestedItems =
     render("latestAnimeRow", latestAnimeItems);
     render("upcomingMissingMoviesRow", upcomingMissingMovieItems);
     render("requestedRow", requestedItems);
-    renderDownloads("downloadsList", downloads);
 
     toggle("nowPlayingSection", nowPlayingItems);
     toggle("cwSection", cwItems);
@@ -301,7 +269,6 @@ const requestedItems =
     toggle("latestAnimeSection", latestAnimeItems);
     toggle("upcomingMissingMoviesSection", upcomingMissingMovieItems);
     toggle("requestedSection", requestedItems);
-    toggle("downloadsSection", downloads);
   }catch(e){
     console.error(e);
   }

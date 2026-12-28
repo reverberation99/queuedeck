@@ -9,14 +9,14 @@
 ('/hidden','Hidden items','M3 3L21 21M3 10L1 12Q7 21 15 18M8 6Q16 3 23 12L20 15'),
 ('/settings','Preferences','M3 7H8M12 7H21M3 17H14M18 17H21M8 4H12V10H8ZM14 14H18V20H14Z')] %}
 {% if current_user and current_user.is_admin %}
-{% set links = links + [('/admin/settings','Admin settings','M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6Z'),('/admin/users','Users','M4 21Q4 14 12 14Q20 14 20 21M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7')] %}
+{% set links = links[:3] + [('/downloads','Downloads','M12 3V15M6 10L12 16L18 10M3 16V21H21V16')] + links[3:] + [('/admin/settings','Admin settings','M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6Z'),('/admin/users','Users','M4 21Q4 14 12 14Q20 14 20 21M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7')] %}
 {% endif %}
 <div id="deck" data-admin="{{ 1 if current_user and current_user.is_admin else 0 }}" data-user="{{ current_user.user_id if current_user else '' }}">
 <button id="veil" aria-label="Close navigation"></button>
 <nav id="rail" aria-label="QueueDeck">
 <a href="/" class="wordmark" aria-label="QueueDeck"><img src="/static/icons/favicon.svg" width="32" height="32" alt=""><strong>QueueDeck</strong></a>
 {% for url,label,path in links %}
-<a href="{{url}}" title="{{label}}" aria-label="{{label}}" {% if request.path == url %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="{{path}}"/></svg><strong>{{label}}</strong></a>
+<a href="{{url}}" title="{{label}}" aria-label="{{label}}" {% if request.path == url %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="{{path}}"/></svg><strong>{{label}}</strong>{% if url == '/downloads' %}<span id="queueBadge" data-enabled="{{ 1 if queue_badge else 0 }}" hidden></span>{% endif %}</a>
 {% endfor %}
 <small>{{ app_version }}</small>
 </nav>
@@ -46,3 +46,5 @@
 {% endif %}
 </div>
 <script defer src="/static/v2/deck.js"></script>
+
+{% if current_user and current_user.is_admin %}<script defer src="/static/v2/downloads.js"></script>{% endif %}

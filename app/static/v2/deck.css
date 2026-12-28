@@ -117,3 +117,7 @@ body.q2 #qdSeerrSearchModal,body.q2 #qdSeerrTvChoiceModal{z-index:10200!importan
 .q2 #discoverGrid .rowTop,.q2 #discoverGrid .actions{flex-wrap:wrap}
 .q2 #discoverGrid .actions button{min-width:0;max-width:100%;white-space:normal}
 }
+
+#rail a[href="/downloads"]{position:relative}
+#queueBadge{margin-left:auto;min-width:20px;padding:1px 5px;box-sizing:border-box;background:#7655ef;color:white;border-radius:20px;text-align:center;font:700 12px/18px system-ui;font-variant-numeric:tabular-nums}
+@media(min-width:901px){.fold #queueBadge{position:absolute;right:-5px;top:0;box-shadow:0 0 0 2px #10121e}}

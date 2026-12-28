@@ -475,7 +475,6 @@
           show_sec_latest_anime: "sec-latest-anime",
           show_sec_radarr_recent: "sec-radarr-recent",
           show_sec_radarr_missing: "sec-radarr-missing",
-          show_sec_downloads: "sec-downloads",
           show_sec_my_requests: "sec-my-requests",
         };
 
@@ -507,7 +506,6 @@
         "sec-latest-anime",
         "sec-radarr-recent",
         "sec-radarr-missing",
-        "sec-downloads",
         "sec-my-requests",
       ];
 

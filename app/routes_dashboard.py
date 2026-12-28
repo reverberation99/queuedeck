@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 import requests
 from flask import Blueprint, jsonify, request, render_template, redirect
 
-from .utils.auth import login_required, current_user
+from .utils.auth import login_required, current_user, admin_required
+from .downloads import summarize
 from .db import get_db
 from .routes_actions import _get_state_all
 from .models_settings import get_user_setting_scoped
@@ -1045,268 +1046,54 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
 
 
 # --------------------------------------------------
-# Sonarr: Queue Summary
-# --------------------------------------------------
+# Admin download queue
+@bp.app_context_processor
+def download_preferences():
+    if not (current_user() or {}).get("is_admin"):
+        return {}
+    show = _user_setting("show_sec_downloads").lower() not in {"0","false","off","no"}
+    hide = _user_setting("hide_download_activity").lower() in {"1","true","yes","on"}
+    return {"queue_badge": show and not hide}
+
+
+@bp.get("/downloads")
+@admin_required
+def downloads_page():
+    try:
+        limit = int(_user_setting("limit_download_activity") or 12)
+    except ValueError:
+        limit = 12
+    return render_template("downloads.html", queue_limit=max(1, min(120, limit)))
+
+
+def _summary(provider, fetch):
+    if not (current_user() or {}).get("is_admin"):
+        return jsonify(count=0, items=[])
+    try:
+        if not _user_setting(provider+"_url") or not _user_setting(provider+"_api_key"):
+            return jsonify(configured=False, count=0, items=[])
+        complete = request.args.get("all") == "1"
+        if complete:
+            rows, partial = fetch(page_size=200, complete=True)
+        else:
+            limit = request.args.get("page_size", default=50, type=int)
+            rows, partial = fetch(page_size=max(1,min(limit,200))), False
+        items = summarize(rows or [], provider)
+        return jsonify(configured=True, partial=partial, count=len(items), items=items)
+    except Exception as exc:
+        return jsonify(error=public_error(exc)), 502
+
 
 @bp.get("/api/sonarr/queue-summary")
 @login_required
 def api_sonarr_queue_summary():
-    me = current_user() or {}
-    if not bool(me.get("is_admin")):
-        return jsonify(items=[])
-
-    try:
-        page_size = int(request.args.get("page_size", "50"))
-        page_size = max(1, min(page_size, 200))
-
-        if not _cfg("sonarr_url", "SONARR_URL") or not _cfg("sonarr_api_key", "SONARR_API_KEY"):
-            return jsonify(count=0, items=[])
-
-        records = get_queue(page_size=page_size) or []
-        raw_items = []
-
-        for rec in records:
-            ep = rec.get("episode") or {}
-            eps = rec.get("episodes") or []
-            series = rec.get("series") or {}
-
-            if not isinstance(eps, list):
-                eps = []
-
-            title = (series.get("title") or "").strip()
-
-            season_number = ep.get("seasonNumber")
-            episode_number = ep.get("episodeNumber")
-            ep_title = (ep.get("title") or "").strip()
-
-            season_numbers = []
-            episode_numbers = []
-            episode_titles = []
-
-            if season_number is not None:
-                season_numbers.append(season_number)
-            if episode_number is not None:
-                episode_numbers.append(episode_number)
-            if ep_title:
-                episode_titles.append(ep_title)
-
-            for ep_obj in eps:
-                if not isinstance(ep_obj, dict):
-                    continue
-                s = ep_obj.get("seasonNumber")
-                e = ep_obj.get("episodeNumber")
-                t = str(ep_obj.get("title") or "").strip()
-
-                if s is not None and s not in season_numbers:
-                    season_numbers.append(s)
-                if e is not None and e not in episode_numbers:
-                    episode_numbers.append(e)
-                if t and t not in episode_titles:
-                    episode_titles.append(t)
-
-            # Fallback: if single episode fields were empty, use the first episode from episodes[]
-            if season_number is None and season_numbers:
-                season_number = season_numbers[0]
-            if episode_number is None and episode_numbers:
-                episode_number = episode_numbers[0]
-            if not ep_title and episode_titles:
-                ep_title = episode_titles[0]
-
-            status = (
-                rec.get("status")
-                or rec.get("trackedDownloadState")
-                or rec.get("trackedDownloadStatus")
-                or ""
-            )
-
-            sizeleft = rec.get("sizeleft") or rec.get("sizeLeft") or 0
-            size = rec.get("size") or 0
-            progress = None
-            try:
-                size = float(size or 0)
-                sizeleft = float(sizeleft or 0)
-                if size > 0:
-                    progress = int(round(((size - sizeleft) / size) * 100))
-            except Exception:
-                progress = None
-
-            tvdb_id = series.get("tvdbId")
-            poster_url = f"/img/sonarr/series/{tvdb_id}.jpg" if tvdb_id else None
-
-            raw_items.append({
-                "series": title,
-                "season_number": season_number,
-                "episode_number": episode_number,
-                "title": ep_title,
-                "status": str(status),
-                "progress": progress,
-                "poster_url": poster_url,
-                "_download_id": str(rec.get("downloadId") or "").strip(),
-                "_queue_title": str(rec.get("title") or "").strip(),
-                "_season_numbers": season_numbers,
-                "_episode_numbers": episode_numbers,
-                "_episode_titles": episode_titles,
-                "_group_count": max(1, len(eps) if eps else 1),
-            })
-
-        grouped = {}
-        ordered = []
-
-        for item in raw_items:
-            download_id = item.get("_download_id") or ""
-            if not download_id:
-                key = f'row::{len(ordered)}'
-                grouped[key] = item
-                ordered.append(key)
-                continue
-
-            key = f'dlid::{download_id}'
-            if key not in grouped:
-                grouped[key] = item
-                ordered.append(key)
-            else:
-                g = grouped[key]
-
-                # Keep best-known title/series/poster
-                if not g.get("series") and item.get("series"):
-                    g["series"] = item["series"]
-                if not g.get("poster_url") and item.get("poster_url"):
-                    g["poster_url"] = item["poster_url"]
-
-                # Prefer the most active status wording
-                active_states = {"downloading": 3, "importing": 2, "completed": 1}
-                gs = str(g.get("status") or "").lower()
-                is_ = str(item.get("status") or "").lower()
-                if active_states.get(is_, 0) > active_states.get(gs, 0):
-                    g["status"] = item.get("status")
-
-                # Prefer higher progress if available
-                gp = g.get("progress")
-                ip = item.get("progress")
-                if isinstance(ip, int) and (not isinstance(gp, int) or ip > gp):
-                    g["progress"] = ip
-
-                # Merge grouped metadata
-                g["_group_count"] = int(g.get("_group_count") or 1) + 1
-
-                for s in item.get("_season_numbers") or []:
-                    if s is not None and s not in (g.get("_season_numbers") or []):
-                        g.setdefault("_season_numbers", []).append(s)
-
-                for e in item.get("_episode_numbers") or []:
-                    if e is not None and e not in (g.get("_episode_numbers") or []):
-                        g.setdefault("_episode_numbers", []).append(e)
-
-                for t in item.get("_episode_titles") or []:
-                    if t and t not in (g.get("_episode_titles") or []):
-                        g.setdefault("_episode_titles", []).append(t)
-
-        items = []
-        for key in ordered:
-            it = grouped[key]
-
-            seasons = sorted([x for x in (it.get("_season_numbers") or []) if x is not None])
-            episodes = sorted([x for x in (it.get("_episode_numbers") or []) if x is not None])
-            episode_titles = [x for x in (it.get("_episode_titles") or []) if x]
-            count = int(it.get("_group_count") or 1)
-
-            if count <= 1:
-                if seasons and episodes and not it.get("display_code"):
-                    it["display_code"] = f"S{int(seasons[0]):02d}E{int(episodes[0]):02d}"
-                if not it.get("title") and episode_titles:
-                    it["title"] = episode_titles[0]
-            else:
-                if len(set(seasons)) == 1 and seasons:
-                    s = int(seasons[0])
-                    it["season_number"] = s
-                    it["display_code"] = f"Season {s}"
-                    it["title"] = f"{count} episodes"
-                elif seasons:
-                    it["display_code"] = f"{len(set(seasons))} seasons"
-                    it["title"] = f"{count} episodes"
-                else:
-                    it["display_code"] = ""
-                    it["title"] = f"{count} queue items"
-
-            # Extra fallback from Sonarr queue title if episode metadata was sparse
-            if not it.get("title"):
-                qtitle = str(it.get("_queue_title") or "").strip()
-                if qtitle:
-                    it["title"] = qtitle
-
-            it.pop("_download_id", None)
-            it.pop("_queue_title", None)
-            it.pop("_group_count", None)
-            it.pop("_season_numbers", None)
-            it.pop("_episode_numbers", None)
-            it.pop("_episode_titles", None)
-            items.append(it)
-
-        return jsonify(count=len(items), items=items)
-
-    except Exception as e:
-        return jsonify(error=public_error(e)), 500
+    return _summary("sonarr", get_queue)
 
 
 @bp.get("/api/radarr/queue-summary")
 @login_required
 def api_radarr_queue_summary():
-    me = current_user() or {}
-    if not bool(me.get("is_admin")):
-        return jsonify(items=[])
-
-    try:
-        page_size = int(request.args.get("page_size", "50"))
-        page_size = max(1, min(page_size, 200))
-
-        if not _cfg("radarr_url", "RADARR_URL") or not _cfg("radarr_api_key", "RADARR_API_KEY"):
-            return jsonify(count=0, items=[])
-
-        records = get_radarr_queue(page_size=page_size) or []
-        items = []
-
-        for rec in records:
-            movie = rec.get("movie") or {}
-            title = (movie.get("title") or rec.get("title") or "").strip()
-            year = movie.get("year") or rec.get("year")
-            tmdb_id = movie.get("tmdbId") or rec.get("tmdbId")
-
-            status = (
-                rec.get("trackedDownloadState")
-                or rec.get("trackedDownloadStatus")
-                or rec.get("status")
-                or ""
-            )
-
-            sizeleft = rec.get("sizeleft") or rec.get("sizeLeft") or 0
-            size = rec.get("size") or 0
-            progress = None
-            try:
-                size = float(size or 0)
-                sizeleft = float(sizeleft or 0)
-                if size > 0:
-                    progress = int(round(((size - sizeleft) / size) * 100))
-                    progress = max(0, min(100, progress))
-            except Exception:
-                progress = None
-
-            poster_url = f"/img/radarr/movie/{tmdb_id}.jpg" if tmdb_id else None
-
-            items.append({
-                "kind": "movie",
-                "series": title,
-                "title": title,
-                "year": year,
-                "status": str(status),
-                "progress": progress,
-                "poster_url": poster_url,
-                "tmdb_id": tmdb_id,
-            })
-
-        return jsonify(count=len(items), items=items)
-
-    except Exception as e:
-        return jsonify(error=public_error(e)), 500
+    return _summary("radarr", get_radarr_queue)
 
 
 @bp.get("/api/sonarr/missing")

@@ -58,6 +58,33 @@ with tempfile.TemporaryDirectory() as folder:
         assert one['items'] == [] and not one['source_exhausted'], one
         two = a.get(url+'&hide_owned_requested=1&single_page=1&page=2').json
         assert [x['title'] for x in two['items']] == ['Page 2'], two
+    from app.downloads import summarize, progress
+    from app import routes_dashboard
+    from app.clients import sonarr
+    assert b.get('/downloads').status_code == 302
+    assert b'queueBadge' not in b.get('/').data
+    assert a.get('/downloads').status_code == 200
+    pack = [dict(downloadId='transfer', series={'title':'Fixture'},
+                 episode=dict(seasonNumber=n, episodeNumber=2), status='downloading',
+                 size=200, sizeleft=75) for n in (1,2)]
+    with patch.object(routes_dashboard, '_user_setting', return_value='1'), patch.object(
+        sonarr, '_sonarr_get', side_effect=[
+            dict(totalRecords=3,records=pack[:1]),
+            dict(totalRecords=3,records=[pack[1],dict(downloadId='other',size=10,sizeLeft=0)])]) as api:
+        path='/api/sonarr/queue-summary?all=1'
+        assert b.get(path).json['items']==[] and not api.called
+        data=a.get(path).json
+        assert api.call_count==2 and data['count']==2 and not data['partial'],data
+        assert data['items'][0]['display_code']=='2 seasons'
+        assert [x['progress'] for x in data['items']]==[62.5,100]
+        assert 'transfer' not in str(data)
+    assert progress([dict(size=200,sizeleft=50),dict(size=100,sizeLeft=100)])==50
+    assert progress([dict(size=10000,sizeleft=9999)])==0.1
+    assert progress([dict(size=100)]) is None
+    assert progress([dict(size=123,sizeleft=123)]*4) is None
+    assert len(summarize([dict(downloadId='one'),dict(downloadId='one')],'radarr'))==1
+    print('Passed admin queue, pagination, grouped seasons and progress checks')
+
     assert b.get('/api/admin/system-usage').status_code in (302,403)
     with app.app_context():
         get_db().execute('ALTER TABLE app_settings RENAME TO offline_fixture')

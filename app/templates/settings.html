@@ -200,9 +200,10 @@
               </div>
             </div>
 
-            <div class="field">
+            <div class="field" {% if not current_user.is_admin %}hidden{% endif %}>
+              <label data-section-toggle="show_sec_downloads"><input id="show_sec_downloads" type="checkbox"> Show sidebar download count</label>
               <div class="sliderHead">
-                <label for="limit_download_activity">Download Activity</label>
+                <label for="limit_download_activity">Downloads per page</label>
                 <div class="sliderValue" id="val_limit_download_activity">12</div>
               </div>
               <div class="rangeWrap">
@@ -315,15 +316,6 @@
                 <div class="orderText">Radarr Missing</div>
                 <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
                   <input id="show_sec_radarr_missing" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-downloads" data-section-toggle="show_sec_downloads" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Download Activity</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_downloads" type="checkbox" />
                   <span>Show</span>
                 </label>
               </div>

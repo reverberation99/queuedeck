@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Downloads · QueueDeck</title>
+<link rel="icon" href="/static/icons/favicon.svg">
+<link rel="stylesheet" href="/static/v2/deck.css">
+<link rel="stylesheet" href="/static/v2/downloads.css">
+</head>
+<body class="q2 signed downloads">
+{% include '_deck.html' %}
+<main id="queuePage" data-limit="{{queue_limit}}">
+  <header><div><h1>Downloads</h1><p id="queueInfo" role="status">Checking Sonarr and Radarr…</p></div>
+    <button class="btn" id="queueRefresh" type="button">Refresh</button>
+  </header>
+  <div id="queueTabs" role="group" aria-label="Filter downloads">
+    <button type="button" data-kind="all" aria-pressed="true">All</button>
+    <button type="button" data-kind="tv" aria-pressed="false">TV</button>
+    <button type="button" data-kind="movie" aria-pressed="false">Movies</button>
+  </div>
+  <p id="queueWarning" role="status" hidden></p>
+  <section id="queueList" aria-label="Current downloads"></section>
+  <button type="button" class="btn" id="queueMore" hidden>Show more</button>
+</main>
+</body>
+</html>

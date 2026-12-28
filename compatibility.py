@@ -20,8 +20,9 @@ assert c.post('/settings/api',json=dict(limit_continue_watching=17)).json['ok']
 print(json.dumps(sorted([r.rule,sorted(r.methods),r.endpoint] for r in app.url_map.iter_rules())))
 """
         old=json.loads(subprocess.check_output([sys.executable,'-c',script],cwd=Path(sys.argv[1])))
-        assert old==routes()
-        print(len(old),'route rules, methods and endpoints match')
+        assert old==[r for r in routes() if r[0]!="/downloads"]
+        assert len(routes()) == len(old)+1
+        print(len(old),'existing routes match plus Downloads')
     else:
         from app.blueprints.auth import _create_user
         with app.app_context():

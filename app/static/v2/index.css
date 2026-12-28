@@ -1141,134 +1141,6 @@ border-radius:10px;
       }
     }
 
-    .downloadStrip{
-      margin-top: 12px;
-      border: 1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.045);
-      border-radius: 16px;
-      box-shadow: var(--shadow2);
-      overflow: hidden;
-      display: none;
-    }
-    .downloadStrip.show{ display:block; }
-
-    .downloadStripHead{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:10px;
-      padding: 10px 14px;
-      border-bottom:1px solid rgba(255,255,255,.06);
-      background: rgba(0,0,0,.16);
-    }
-    .downloadStripTitle{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      font-size: 12.5px;
-      font-weight: 900;
-      letter-spacing:.2px;
-    }
-    .downloadDot{
-      width:8px;
-      height:8px;
-      border-radius:50%;
-      background: rgba(168,85,247,.95);
-      box-shadow: 0 0 10px rgba(168,85,247,.45);
-      flex:0 0 auto;
-    }
-    .downloadStripBody{
-      display:flex;
-      gap:10px;
-      overflow-x:auto;
-      padding: 10px 12px 12px;
-    }
-    .downloadStripBody::-webkit-scrollbar{ height: 8px; }
-    .downloadStripBody::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.12); border-radius:999px; }
-
-    .downloadMini{
-      min-width: 230px;
-      max-width: 230px;
-      min-height: 158px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(0,0,0,.18);
-      border-radius: 14px;
-      padding: 10px 10px;
-      display:flex;
-      flex-direction:column;
-    }
-    .downloadMini.tv{
-      border-color: rgba(59,130,246,.55);
-      box-shadow: inset 0 0 0 1px rgba(59,130,246,.12);
-    }
-    .downloadMini.movie{
-      border-color: rgba(250,204,21,.55);
-      box-shadow: inset 0 0 0 1px rgba(250,204,21,.12);
-    }
-    .downloadMiniTitle{
-      font-size: 13px;
-      font-weight: 850;
-      line-height: 1.2;
-      margin-bottom: 4px;
-      min-height: 2.4em;
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      text-overflow: ellipsis;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-    .downloadMiniMeta{
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.3;
-      min-height: 2.6em;
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      text-overflow: ellipsis;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-    .downloadMiniKind{
-      display:inline-flex;
-      align-items:center;
-      gap:6px;
-      font-size:11px;
-      font-weight:800;
-      letter-spacing:.2px;
-      color: rgba(255,255,255,.78);
-      margin-bottom:6px;
-    }
-    .downloadMiniBar{
-      height: 8px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.10);
-      overflow:hidden;
-      margin-top:auto;
-      border:1px solid rgba(255,255,255,.06);
-    }
-    .downloadMiniBarFill{
-      height:100%;
-      border-radius:999px;
-      background: linear-gradient(90deg, rgba(102,163,255,.90), rgba(168,85,247,.86));
-      width:0%;
-      transition: width .25s ease;
-    }
-    .downloadMiniFoot{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:10px;
-      margin-top:6px;
-      font-size:11.5px;
-      color: var(--muted);
-    }
-
     .reqList{
       display:grid;
       gap:10px;
@@ -2099,31 +1971,6 @@ border-radius:10px;
     }
 
   
-    .downloadStripBodyWrap{
-      position: relative;
-    }
-    .downloadOverlayNav{
-      position: absolute;
-      inset: 0 10px 0 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      pointer-events: none;
-      z-index: 4;
-    }
-    .downloadOverlayNav .navBtn{
-      position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
-      pointer-events: auto;
-    }
-    .downloadOverlayNav .navBtn:hover{
-      transform: translateY(-51%);
-    }
-    #downloadPrevBtn{ left: 10px; }
-    #downloadNextBtn{ right: 10px; }
-
-  
     /* ===== Mobile UX Fixes (Search + Seerr) ===== */
 
     /* Prevent iOS zoom on inputs */
@@ -2273,7 +2120,7 @@ border-radius:10px;
   box-shadow:0 0 18px rgba(111,160,255,.16);
 }
 
-.card.eventFinale{
+.card.eventFinale:not(.missing){
   border-color:rgba(245,197,66,.55) !important;
   box-shadow:
     0 0 0 1px rgba(245,197,66,.22) inset,
@@ -2281,7 +2128,7 @@ border-radius:10px;
     0 14px 30px rgba(0,0,0,.28);
 }
 
-.card.eventSeriesFinale{
+.card.eventSeriesFinale:not(.missing){
   border-color:rgba(255,132,87,.70) !important;
   box-shadow:
     0 0 0 1px rgba(255,132,87,.28) inset,

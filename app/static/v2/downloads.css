@@ -1,0 +1,21 @@
+#queuePage{max-width:1060px;margin:clamp(12px,3vw,40px) auto}
+#queuePage header,#queueTabs,.transferLine{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#queuePage h1{margin:0;font-size:clamp(26px,4vw,36px);letter-spacing:-.04em}
+#queueInfo,.transfer p,#queueEmpty{margin:4px 0;color:#adb4cd;font-size:14px}
+#queuePage button{cursor:pointer;font-weight:600;min-height:42px}
+#queuePage button:disabled{opacity:.6}
+#queueTabs{justify-content:flex-start;gap:6px;margin:24px 0 16px}
+#queueTabs button{background:#191c2c;border:1px solid var(--edge);padding:8px 15px;border-radius:24px;color:#bcbfd7;font:600 14px system-ui}
+#queueTabs [aria-pressed=true]{color:white;background:#493b81;border-color:#8c75ed}
+#queueWarning{color:#ffcd85}
+.transfer{display:grid;grid-template-columns:68px minmax(0,1fr);gap:18px;align-items:center;margin-bottom:12px;border:1px solid var(--edge);background:#161928;border-radius:16px;padding:16px}
+.transfer img,.transfer .fallback{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:9px;background:#252942}
+.transfer h2{font-size:18px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+.transfer p{overflow-wrap:anywhere}
+.transferLine{margin:14px 0 7px;color:var(--mint);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.transferLine span:last-child{text-align:right;color:#d8daf1}
+.transferTrack{height:7px;border-radius:20px;background:#333751;overflow:hidden}
+.transferTrack div{height:100%;border-radius:inherit;background:linear-gradient(90deg,#8866ff,#67efd9)}
+.transferTrack.unknown{background:repeating-linear-gradient(120deg,#363b55 0 7px,#484e6b 7px 14px)}
+#queueEmpty{padding:48px 12px;text-align:center;border:1px dashed #41465f;border-radius:16px}
+@media(max-width:550px){.transfer{padding:12px;gap:12px;grid-template-columns:50px minmax(0,1fr)}.transfer h2{font-size:16px}.transfer p,#queueInfo{font-size:13px}.transferLine{margin-top:9px;font-size:12px;flex-wrap:wrap;gap:4px}}

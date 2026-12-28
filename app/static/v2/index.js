@@ -8,60 +8,6 @@
         : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 18.5a1 1 0 0 1 0-1.4l5.1-5.1-5.1-5.1a1 1 0 1 1 1.4-1.4l5.8 5.8a1.2 1.2 0 0 1 0 1.7l-5.8 5.8a1 1 0 0 1-1.4 0Z"/></svg>`;
     }
 
-    function updateDownloadNav(){
-      const strip = document.getElementById("downloadStrip");
-      const body = document.getElementById("downloadStripBody");
-      const nav = document.getElementById("downloadNav");
-      const prev = document.getElementById("downloadPrevBtn");
-      const next = document.getElementById("downloadNextBtn");
-      if (!strip || !body || !nav || !prev || !next) return;
-
-      const hasOverflow = (body.scrollWidth - body.clientWidth) > 8 && strip.classList.contains("show");
-      nav.style.display = hasOverflow ? "inline-flex" : "none";
-
-      if (!hasOverflow){
-        prev.style.display = "none";
-        next.style.display = "none";
-        return;
-      }
-
-      const maxScroll = Math.max(0, body.scrollWidth - body.clientWidth);
-      const left = body.scrollLeft || 0;
-
-      prev.style.display = left > 8 ? "inline-flex" : "none";
-      next.style.display = left < (maxScroll - 8) ? "inline-flex" : "none";
-    }
-
-    function bindDownloadNav(){
-      const body = document.getElementById("downloadStripBody");
-      const prev = document.getElementById("downloadPrevBtn");
-      const next = document.getElementById("downloadNextBtn");
-      if (!body || !prev || !next) return;
-
-      const step = () => Math.max(260, Math.floor(body.clientWidth * 0.9));
-
-      prev.onclick = () => body.scrollBy({ left: -step(), behavior: "smooth" });
-      next.onclick = () => body.scrollBy({ left: step(), behavior: "smooth" });
-
-      body.addEventListener("scroll", updateDownloadNav, { passive: true });
-      window.addEventListener("resize", updateDownloadNav);
-      window.addEventListener("load", updateDownloadNav);
-
-      if (typeof ResizeObserver !== "undefined"){
-        const ro = new ResizeObserver(() => updateDownloadNav());
-        ro.observe(body);
-      }
-
-      if (typeof MutationObserver !== "undefined"){
-        const mo = new MutationObserver(() => updateDownloadNav());
-        mo.observe(body, { childList: true, subtree: true, attributes: true });
-      }
-
-      setTimeout(updateDownloadNav, 0);
-      setTimeout(updateDownloadNav, 150);
-      setTimeout(updateDownloadNav, 400);
-    }
-
     async function fetchJSON(url, opts = {}){
       const controller = new AbortController();
       const timeoutMs = Number(opts.timeoutMs || 15000);
@@ -285,7 +231,6 @@
       "sec-latest-anime",
       "sec-radarr-recent",
       "sec-radarr-missing",
-      "sec-downloads",
       "sec-my-requests",
     ];
 
@@ -478,17 +423,8 @@ function airsTonight(dateStr){
       );
     }
 
-    function formatEpisodeTag(item){
-      if (item.display_code) return String(item.display_code);
-      const s = item.season_number ?? item.seasonNumber;
-      const e = item.episode_number ?? item.episodeNumber;
-      if (s === undefined || s === null || e === undefined || e === null || s === "" || e === "") return "";
-      return `S${String(s).padStart(2,"0")}E${String(e).padStart(2,"0")}`;
-    }
-
     let qdWatchingLastPayload = "";
     const qdIsAdmin = document.getElementById("deck").dataset.admin === "1";
-    const qdDashboardIsAdmin = qdIsAdmin;
 
     function renderWatchingStrip(items){
       const strip = document.getElementById("watchingStrip");
@@ -539,13 +475,6 @@ function airsTonight(dateStr){
       }).join("");
 
       strip.classList.add("show");
-      updateDownloadNav();
-      requestAnimationFrame(() => {
-        updateDownloadNav();
-        requestAnimationFrame(() => updateDownloadNav());
-      });
-      setTimeout(updateDownloadNav, 80);
-      setTimeout(updateDownloadNav, 220);
     }
 
     async function refreshWatchingStrip(){
@@ -566,156 +495,6 @@ function airsTonight(dateStr){
         renderWatchingStrip([]);
       }
     }
-
-    function renderDownloadStrip(items){
-      const strip = document.getElementById("downloadStrip");
-      const body = document.getElementById("downloadStripBody");
-      const count = document.getElementById("downloadCount");
-      if (!strip || !body || !count) return;
-
-      const arr = (Array.isArray(items) ? items : []).filter(Boolean);
-      count.textContent = String(arr.length);
-
-      if (!arr.length){
-        body.innerHTML = "";
-        strip.classList.remove("show");
-        updateDownloadNav();
-        requestAnimationFrame(() => updateDownloadNav());
-        return;
-      }
-
-      body.innerHTML = arr.map(it => {
-        const pct = (typeof it.progress === "number" && Number.isFinite(it.progress))
-          ? Math.max(0, Math.min(100, it.progress))
-          : null;
-
-        const isMovie = String(it.kind || "").toLowerCase() === "movie";
-        const kindLabel = isMovie ? "🎬 Movie" : "📺 TV";
-        const title = isMovie ? (it.title || it.series || "Unknown") : (it.series || "Unknown");
-
-        let code = "";
-        if (isMovie){
-          code = [it.year].filter(Boolean).join(" • ");
-        } else {
-          const epTag = formatEpisodeTag(it);
-          const epTitle = String(it.title || "").trim();
-          code = [epTag, epTitle].filter(Boolean).join(" • ");
-        }
-
-        const footLeft = it.status || "queued";
-        const footRight = (pct !== null) ? `${pct}%` : "—";
-
-        return `
-          <div class="downloadMini ${isMovie ? "movie" : "tv"}">
-            <div class="downloadMiniKind">${escapeHTML(kindLabel)}</div>
-            <div class="downloadMiniTitle">${escapeHTML(title)}</div>
-            <div class="downloadMiniMeta">${escapeHTML(code)}</div>
-            <div class="downloadMiniBar">
-              <div class="downloadMiniBarFill" style="width:${pct !== null ? pct : 0}%"></div>
-            </div>
-            <div class="downloadMiniFoot">
-              <span>${escapeHTML(footLeft)}</span>
-              <span>${escapeHTML(footRight)}</span>
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      strip.classList.add("show");
-    }
-
-    window.qdPreviewDownloadStrip = function(mode="mixed"){
-      const samples = {
-        single: [
-          {
-            kind: "tv",
-            series: "JUJUTSU KAISEN",
-            season_number: 3,
-            episode_number: 10,
-            display_code: "S03E10",
-            title: "Tokyo Colony No. 1, Part 4",
-            status: "downloading",
-            progress: 42,
-            poster_url: "/img/sonarr/series/401234.jpg"
-          }
-        ],
-        seasonpacks: [
-          {
-            kind: "tv",
-            series: "Stranger Things",
-            season_number: 2,
-            display_code: "Season 2",
-            title: "9 episodes",
-            status: "downloading",
-            progress: 17,
-            poster_url: "/img/sonarr/series/305288.jpg"
-          },
-          {
-            kind: "tv",
-            series: "Stranger Things",
-            season_number: 3,
-            display_code: "Season 3",
-            title: "8 episodes",
-            status: "downloading",
-            progress: 63,
-            poster_url: "/img/sonarr/series/305288.jpg"
-          },
-          {
-            kind: "tv",
-            series: "Stranger Things",
-            season_number: 4,
-            display_code: "Season 4",
-            title: "9 episodes",
-            status: "downloading",
-            progress: 88,
-            poster_url: "/img/sonarr/series/305288.jpg"
-          }
-        ],
-        mixed: [
-          {
-            kind: "movie",
-            title: "The Batman",
-            year: 2022,
-            status: "downloading",
-            progress: 51,
-            poster_url: "/img/radarr/tmdb/414906.jpg"
-          },
-          {
-            kind: "tv",
-            series: "JUJUTSU KAISEN",
-            season_number: 3,
-            episode_number: 10,
-            display_code: "S03E10",
-            title: "Tokyo Colony No. 1, Part 4",
-            status: "queued",
-            progress: 0,
-            poster_url: "/img/sonarr/series/401234.jpg"
-          },
-          {
-            kind: "tv",
-            series: "Stranger Things",
-            season_number: 2,
-            display_code: "Season 2",
-            title: "9 episodes",
-            status: "downloading",
-            progress: 17,
-            poster_url: "/img/sonarr/series/305288.jpg"
-          }
-        ]
-      };
-
-      renderDownloadStrip(samples[mode] || samples.mixed);
-    };
-
-    window.qdClearPreviewDownloadStrip = function(){
-      const strip = document.getElementById("downloadStrip");
-      const body = document.getElementById("downloadStripBody");
-      const count = document.getElementById("downloadCount");
-      if (body) body.innerHTML = "";
-      if (count) count.textContent = "0";
-      if (strip) strip.classList.remove("show");
-    };
-
 
     function reqStatusClass(v){
       const s = String(v || "").toLowerCase();
@@ -1718,13 +1497,11 @@ const L = {
             rm: Number(cfg.limit_radarr_missing ?? 15),
             su: Number(cfg.limit_sonarr_upcoming ?? 60),
             sm: Number(cfg.limit_sonarr_missing ?? 60),
-            dl: Number(cfg.limit_download_activity ?? 12),
             sr: Number(cfg.limit_seerr_requests ?? 10),
           };
           const clamp = (n, d) => (Number.isFinite(n) && n >= 1 && n <= 120) ? n : d;
           L.cw = clamp(L.cw, 12); L.tv = clamp(L.tv, 60); L.an = clamp(L.an, 60); L.rem = clamp(L.rem, 30); L.ltv = clamp(L.ltv, 10); L.lta = clamp(L.lta, 10);
-          L.rr = clamp(L.rr, 10); L.ru = clamp(L.ru, 15); L.rm = clamp(L.rm, 15); L.su = clamp(L.su, 60); L.sm = clamp(L.sm, 60); L.dl = clamp(L.dl, 12); L.sr = (Number.isFinite(L.sr) && L.sr >= 1 && L.sr <= 40) ? L.sr : 10;
-          const hideDownloadActivity = String(cfg.hide_download_activity ?? "").trim().toLowerCase() === "1";
+          L.rr = clamp(L.rr, 10); L.ru = clamp(L.ru, 15); L.rm = clamp(L.rm, 15); L.su = clamp(L.su, 60); L.sm = clamp(L.sm, 60); L.sr = (Number.isFinite(L.sr) && L.sr >= 1 && L.sr <= 40) ? L.sr : 10;
 
           if (qdGen !== qdLoadAllGeneration) return;
           qdApplySectionHelp(cfg);
@@ -1746,8 +1523,6 @@ const [
           radarrMissing,
           sonarrUpcoming,
           sonarrMissing,
-          sonarrQueue,
-          radarrQueue,
           myRequests
         ] = await Promise.all([
           flags.hasJellyfin && flags.prefs.show_sec_cw
@@ -1780,14 +1555,6 @@ const [
 
           flags.hasSonarr && flags.prefs.show_sec_sonarr
             ? loadSection("sonarr/missing", () => fetchJSON(`/api/sonarr/missing?days=14&limit=${L.sm}`))
-            : Promise.resolve({ items: [] }),
-
-          (!hideDownloadActivity && flags.hasSonarr) && flags.prefs.show_sec_downloads
-            ? loadSection("sonarr/queue-summary", () => fetchJSON(`/api/sonarr/queue-summary?page_size=${L.dl}`))
-            : Promise.resolve({ items: [] }),
-
-          (!hideDownloadActivity && flags.hasRadarr) && flags.prefs.show_sec_downloads
-            ? loadSection("radarr/queue-summary", () => fetchJSON(`/api/radarr/queue-summary?page_size=${L.dl}`))
             : Promise.resolve({ items: [] }),
 
           flags.hasSeerr && flags.prefs.show_sec_my_requests
@@ -1829,37 +1596,7 @@ const [
         const combinedRadarrItems = [...rmItems, ...ruItems];
         const suItems = sonarrUpcoming.items || sonarrUpcoming.Items || [];
         const smItems = sonarrMissing.items || sonarrMissing.Items || [];
-        const qItems = sonarrQueue.items || sonarrQueue.Items || [];
-        const qMovieItems = radarrQueue.items || radarrQueue.Items || [];
         const reqItems = myRequests.items || myRequests.Items || [];
-        const qMerged = [...qItems, ...qMovieItems].sort((a, b) => {
-          const ap = (typeof a.progress === "number") ? a.progress : -1;
-          const bp = (typeof b.progress === "number") ? b.progress : -1;
-          return bp - ap;
-        }).slice(0, L.dl);
-
-        try {
-          await refreshWatchingStrip();
-
-          const strip = document.getElementById("downloadStrip");
-          const body = document.getElementById("downloadStripBody");
-          const count = document.getElementById("downloadCount");
-
-          if (!qdDashboardIsAdmin){
-            if (body) body.innerHTML = "";
-            if (count) count.textContent = "0";
-            if (strip) strip.classList.remove("show");
-          } else if (hideDownloadActivity){
-            if (body) body.innerHTML = "";
-            if (count) count.textContent = "0";
-            if (strip) strip.classList.remove("show");
-          } else {
-            renderDownloadStrip(qMerged);
-          }
-        } catch (e) {
-          console.warn("download strip failed", e);
-        }
-
         try {
           await loadApprovalStrip();
         } catch (e) {
@@ -1912,7 +1649,6 @@ setCount("#chip-rem", nREM);
 
     // Boot
     mountSections();
-    bindDownloadNav();
     wireHelpPopovers();
     let discoverWarmStarted = false;
 
@@ -2088,7 +1824,6 @@ function showMenuAtPoint(menuEl, x, y){
         show_sec_latest_anime: isOn(settings.show_sec_latest_anime),
         show_sec_radarr_recent: isOn(settings.show_sec_radarr_recent),
         show_sec_radarr_missing: isOn(settings.show_sec_radarr_missing),
-        show_sec_downloads: isOn(settings.show_sec_downloads),
         show_sec_my_requests: isOn(settings.show_sec_my_requests),
       };
 
@@ -2111,7 +1846,6 @@ function showMenuAtPoint(menuEl, x, y){
       toggle("sec-radarr-recent", flags.hasRadarr && prefs.show_sec_radarr_recent);
       toggle("sec-radarr-missing", flags.hasRadarr && prefs.show_sec_radarr_missing);
 
-      toggle("sec-downloads", (flags.hasSonarr || flags.hasRadarr) && prefs.show_sec_downloads);
       toggle("sec-my-requests", flags.hasSeerr && prefs.show_sec_my_requests);
 
       return {...flags, prefs};

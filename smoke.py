@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  import sqlite3
  with sqlite3.connect(os.environ["DB_PATH"]) as db: db.execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES ('smoke','1')")
  print(p.url,len(list(app.url_map.iter_rules())))
- for path in ['/','/settings','/admin/users','/admin/settings','/hidden','/watchlist','/mobile','/stats','/discover','/admin/users/1/connections']:
+ for path in ['/','/downloads','/settings','/admin/users','/admin/settings','/hidden','/watchlist','/mobile','/stats','/discover','/admin/users/1/connections']:
   r=p.goto(url+path)
   p.wait_for_timeout(200)
   print(path,r.status,p.evaluate('document.documentElement.scrollWidth'),errors)
@@ -37,13 +37,20 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
   assert r.ok and p.locator('#deck').count()
  items=[dict(title='Series '+str(i),poster_url='/static/icons/icon-512.png',item_id=str(i),id=i,status='Pending',type='tv',progress_percent=27) for i in range(1,10)]
+ active_queue=[True]
  def mock(route):
   path=urlsplit(route.request.url).path
   observed.append(path)
   if path=='/api/jellyfin/nextup/split':
    return route.fulfill(status=503,json={'ok':False})
-  if path=='/settings/api':data=dict(show_sec_rem='0') | dict.fromkeys(['jellyfin_url','jellyfin_configured_key','jellyfin_user','seerr_url','seerr_configured_key'],'test')
-  elif path in ['/api/jellyfin/continue-watching','/api/seerr/my-requests']:data=dict(items=items)
+  if path=='/settings/api':data=dict(show_sec_rem='0') | dict.fromkeys(['sonarr_url','sonarr_configured_key','jellyfin_url','jellyfin_configured_key','jellyfin_user','seerr_url','seerr_configured_key'],'test')
+  elif path=='/api/sonarr/missing':
+   data=dict(items=[dict(series='Animal Control',title='Coyotes and Chicken Bones',episode_title='Coyotes and Chicken Bones',season_number=5,episode_number=12,finale_type='season',air_date_utc='2026-12-27'),dict(series='Other',episode_number=2,season_number=3)])
+  elif path.endswith('/queue-summary'):
+   tv='sonarr' in path
+   row=dict(kind='tv' if tv else 'movie',series='Animal Control' if tv else 'A Very Long Movie Title With Lots of Words',year=2026,title='24 episodes' if tv else '',display_code='2 seasons',status='downloading',progress=62.5 if tv else None)
+   data=dict(items=[row] if active_queue[0] else [],configured=True)
+  elif path in ['/api/jellyfin/continue-watching' ,'/api/seerr/my-requests']:data=dict(items=items)
   elif path=='/api/seerr/search':data=dict(results=[dict(title='Series 1',media_type='tv',year=2026,tmdb_id=10)])
   elif path=='/api/discover/items':data=dict(ok=True,items=[dict(i,media_type='tv',tmdb_id=i['id']) for i in items])
   elif path.startswith('/api/'):data=dict(items=[],ok=True)
@@ -55,6 +62,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  print(p.locator('body').inner_text()[:400],errors)
  p.screenshot(path=tmp+'/home.png')
  if os.getenv('QD_SCREEN'):shutil.copy(tmp+'/home.png',os.getenv('QD_SCREEN'))
+ assert not p.locator('#downloadStrip').count()
+ final=p.locator('#sec-sonarr .missing.eventFinale')
+ assert final.locator('.eventBadge').inner_text()=='Season Finale'
+ assert final.evaluate("e=>getComputedStyle(e).borderColor")==p.locator('#sec-sonarr .missing:not(.eventFinale)').evaluate("e=>getComputedStyle(e).borderColor")
+ assert '239, 68, 68' in final.evaluate("e=>getComputedStyle(e).borderColor")
  p.click('#steps button:last-child')
  assert 'Series 2' in p.inner_text('#headline')
  p.click('#toggleRail')
@@ -134,6 +146,25 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  p.wait_for_selector('#qdSeerrSearchModal')
  assert '/api/jellyfin/nextup/split' in observed
  assert '/api/jellyfin/series-remaining' not in observed
+ p.goto(url+'/downloads')
+ p.wait_for_selector('.transfer')
+ assert p.locator('.transfer').count()==2
+ assert '62.5%' in p.inner_text('#queueList') and 'Waiting for progress' in p.inner_text('#queueList')
+ for width in (320,390,1280):
+  p.set_viewport_size(dict(width=width,height=844))
+  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+  if width<901:p.click('#toggleRail')
+  assert p.locator('#queueBadge').is_visible() and p.inner_text('#queueBadge')=='2'
+  if width<901:p.click('#veil',position={'x':width-12,'y':300})
+ p.click('[data-kind=tv]')
+ assert p.locator('.transfer').count()==1
+ p.click('[data-kind=all]')
+ if os.getenv("QD_QUEUE_SCREEN"):p.screenshot(path=os.getenv("QD_QUEUE_SCREEN"))
+ active_queue[0]=False
+ p.click('#queueRefresh')
+ p.wait_for_selector('#queueEmpty')
+ assert p.locator('#queueBadge').is_hidden() and p.locator('#rail a[href="/downloads"]').is_visible()
+ print("Passed missing finale, mobile and collapsed queue badge, filters and empty state")
  print('errors',errors)
  assert not errors
  browser.close()

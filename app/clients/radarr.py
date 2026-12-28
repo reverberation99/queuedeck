@@ -117,19 +117,12 @@ def get_upcoming_missing(days: int = 90, limit: int = 30):
     return merged
 
 
-def get_queue(page_size: int = 200):
-    """
-    Returns Radarr queue items (grabbed/downloading/pending).
-    Radarr returns an object with "records".
-    """
-    page_size = max(1, min(page_size, 2000))
-    params = {
-        "page": 1,
-        "pageSize": page_size,
-        "includeMovie": "true",
-    }
-    data = _radarr_get("/api/v3/queue", params=params) or {}
-    return (data.get("records") or [])
+def get_queue(page_size: int = 200, *, complete=False):
+    from ..downloads import read_pages
+    params = {"pageSize": max(1, min(page_size, 2000)), "includeMovie": "true"}
+    rows, partial = read_pages(_radarr_get, params, complete)
+    return (rows, partial) if complete else rows
+
 
 import time
 

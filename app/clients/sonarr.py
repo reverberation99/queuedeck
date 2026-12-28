@@ -120,19 +120,12 @@ def get_calendar(start: str, end: str):
     return _sonarr_get("/api/v3/calendar", params=params)
 
 
-def get_queue(page_size: int = 200):
-    """
-    Returns Sonarr queue items (grabbed/downloading/pending).
-    Sonarr returns an object with "records".
-    """
-    page_size = max(1, min(page_size, 2000))
-    params = {
-        "page": 1,
-        "pageSize": page_size,
-        "includeSeries": "true",
-    }
-    data = _sonarr_get("/api/v3/queue", params=params) or {}
-    return (data.get("records") or [])
+def get_queue(page_size: int = 200, *, complete=False):
+    from ..downloads import read_pages
+    params = {"pageSize": max(1, min(page_size, 2000)), "includeSeries": "true", "includeEpisode": "true"}
+    rows, partial = read_pages(_sonarr_get, params, complete)
+    return (rows, partial) if complete else rows
+
 
 # Cached Sonarr requested-series lookup
 _SONARR_REQ_CACHE: dict[str, object] = {"ts": 0.0, "rows": []}
