@@ -7,6 +7,44 @@ A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next
 > [!IMPORTANT]
 > This README covers **QueueDeck 2.0 RC8** on the `dev` branch. Use `reverberation99/queuedeck:2.0.0-rc.8` to try this version. The `dev` tag moves with development builds. The `latest` tag follows stable releases.
 
+## Screenshots
+
+<table>
+<tr><th>Desktop</th><th>Mobile</th></tr>
+<tr>
+<td width="76%" valign="top"><a href="screenshots/dashboard.png"><img src="screenshots/dashboard.png" width="100%" alt="QueueDeck Home with the sidebar, featured episode, poster size controls and Continue Watching row"></a></td>
+<td width="24%" valign="top"><a href="screenshots/dashboard-mobile.png"><img src="screenshots/dashboard-mobile.png" width="100%" alt="Mobile Home with the same episode, compact navigation and view controls"></a></td>
+</tr>
+</table>
+
+<details>
+<summary><strong>Discover</strong> · Filter by genre, service and media type</summary>
+
+![Discover showing filters and a grid of movie posters with source and rating details](screenshots/discover.png)
+
+</details>
+
+<details>
+<summary><strong>Watchlist</strong> · See upcoming episodes and air dates</summary>
+
+![TV watchlist with episode air times and links to Sonarr](screenshots/watchlist.png)
+
+</details>
+
+<details>
+<summary><strong>Statistics</strong> · Review watch totals and series progress</summary>
+
+![Personal viewing statistics with TV, anime and movie totals, completed series and queue counts](screenshots/statistics.png)
+
+</details>
+
+<details>
+<summary><strong>Now Watching</strong> · Admin view of live Jellyfin sessions</summary>
+
+![One active Jellyfin session with a series poster, episode title, playback status and time remaining](screenshots/now-watching.png)
+
+</details>
+
 ## What's new in 2.0
 
 The dashboard puts your own viewing queue first. On a phone, swipe through poster rows or switch to a list. On a larger screen, adjust the poster size, switch to a grid, or collapse the sidebar to make room.
