@@ -1,25 +1,147 @@
-# QueueDeck 2.0.0-rc.1
+# QueueDeck
 
-Release candidate built from the supplied 2.0.0-beta.1. Compare with the running source before rollout. This package contains application code and test fixtures only.
+A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next episode, see what airs tonight, and request a movie from the same screen.
 
-## Deployment
+[Docker Hub](https://hub.docker.com/r/reverberation99/queuedeck) · [Stable branch](https://github.com/reverberation99/queuedeck/tree/main) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/reverberation99/queuedeck/issues)
 
-Run bash preflight.sh on homedocker to check project names, directories and /data mounts. Verify 7078 belongs to queuedeck2dev and its data volume is queuedeck2dev_devdata. Keep the original dev directory intact for rollback. Use bash deploy-dev.sh from this directory to replace only the 7078 web container. This uses the existing external development volume. Never direct that project to the 7079 database. Validate login, admin, permissions, settings, artwork, RSS and actual integrations. Restoring the previous dev build uses docker compose up -d --build in the original development directory.
+> [!IMPORTANT]
+> This README covers **QueueDeck 2.0 RC8** on the `dev` branch. Use `reverberation99/queuedeck:2.0.0-rc.8` to try this version. The `dev` tag moves with development builds. The `latest` tag follows stable releases.
 
-The production example retains the existing queuedeck2beta project name to avoid parallel writers. Use only after verifying the project name and backing up the live data directory including .key and SQLite while the beta is stopped. Set QD_DATA to the existing absolute 7079 data directory and QD_IMAGE to the verified image with an explicit version. The example defaults to secure cookies for HTTPS. Test sign-in via Caddy. A new cookie name requires a fresh login. Keep 7079 for FreshRSS. Verify the feed token over the trusted internal route without putting it in shell history or logs. Do not rerun the beta importer. To roll back, stop the candidate and start the saved beta Compose project with its original image and data. Keep an offline backup before switching.
+## What's new in 2.0
 
-## Publishing
+The dashboard puts your own viewing queue first. On a phone, swipe through poster rows or switch to a list. On a larger screen, adjust the poster size, switch to a grid, or collapse the sidebar to make room.
 
-Review the staged branch before committing. Run python compatibility.py and python security_test.py with application dependencies installed. The optional smoke.py needs Playwright and Chromium. Build the image from this source with docker build -t reverberation99/queuedeck:2.0.0-rc.1 . and test the exact image before pushing its versioned tag. Confirm the destination and verify existing latest consumers have compatible data mounts and signing keys before promoting a separately versioned 2.0.0 build. Keep latest unchanged during RC testing.
+- **Home** brings together Continue Watching, Next Up, unwatched movies and upcoming episodes. Missing episodes keep their red border even when they have a gold finale badge.
+- **Discover** lets you browse movies, TV and anime, hide titles already in your library or requested, and choose how many results to load at a time.
+- **Search** suggests titles as you type. Check library availability and send requests through Seerr.
+- **Watchlist and recommendations** let you save titles for later, recommend something to another user and check notifications.
+- **Preferences and statistics** give each account its own dashboard sections, item limits and viewing statistics.
 
-## Web configuration
+### Admin-only activity
 
-Set a Cloudflare cache bypass rule scoped to the exact QueueDeck hostname. Verify the public login and authenticated responses have Cache-Control private, no-store and do not show a cache hit. For a proxied HTTPS origin verify certificate coverage and trust before enabling Full (strict). For Tunnel review the connector's service URL, TLS validation and hostname separately. Keep origin keys outside source, images and build contexts. Check the access policy against FreshRSS before introducing an interactive login challenge.
+Two sidebar pages replace the activity panels on Home. Both pages and their activity data are restricted to administrators.
 
-## Local release workflow
+| Page | What you can see |
+| --- | --- |
+| **Now Watching** | Live Jellyfin sessions with viewer names, posters, episode details, progress bars and time remaining. The count turns red when any session is paused. |
+| **Downloads** | Sonarr and Radarr transfers, with TV and movie filters. Episode rows that share a download ID count as one transfer. |
 
-Run bash deploy-dev.sh to check the named volume, build and test the dev image, capture a private SQLite backup and restart only 7078. On failed startup the helper attempts to restore the previous image. It never restores a database automatically.
+The badges disappear when their counts reach zero. The pages stay available. If Jellyfin omits a runtime or a download client provides incomplete progress data, QueueDeck may show an unavailable time or a waiting message.
 
-Inspect git diff --cached and all staged paths before committing. Check for secrets manually, including existing Git history and workflows. Update app/VERSION and CHANGELOG.md in the reviewed commit for each new version. Run ./release.sh check on a clean tree to build from the committed files and run both Python checks inside the image. Use a Docker account with access to the repository.
+## Quick start with Docker Compose
 
-./release.sh publish-dev requires dev and a prerelease version. It updates GitHub dev and the Docker version and dev tags after confirmation. ./release.sh publish-stable requires main and a stable version. It creates an annotated v-prefixed Git tag, pushes main and the tag together, then pushes the Docker version. Updating latest requires a second confirmation. Git and Docker publication are separate operations. Check both destinations if interrupted. Never reuse a published version.
+For a **fresh install** on Linux, use Docker Compose v2, OpenSSL and an unused port 7071. The example starts a separate installation on localhost. If you already run QueueDeck, see [Upgrading](#upgrading) first.
+
+The repository's `compose.yaml` expects an existing development volume. Create a separate directory for this example.
+
+```bash
+mkdir queuedeck-rc8 && cd queuedeck-rc8
+```
+
+In that new directory, create a private data directory and a persistent session signing key. Run this step once.
+
+```bash
+sudo install -d -m 700 -o 10001 -g 10001 data
+(umask 077 && set -C && key=$(openssl rand -hex 32) && printf 'SECRET_KEY=%s\n' "$key" > .env)
+```
+
+Save the following as `compose.yaml` in the same directory.
+
+```yaml
+services:
+  queuedeck:
+    image: reverberation99/queuedeck:2.0.0-rc.8
+    user: "10001:10001"
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:7071:7071"
+    volumes:
+      - ./data:/data
+    environment:
+      DB_PATH: /data/queuedb.sqlite
+      SECRET_KEY: "${SECRET_KEY:?Set SECRET_KEY in .env}"
+      SESSION_COOKIE_SECURE: "0"
+    command: ["gunicorn", "--no-control-socket", "-w", "1", "-k", "gthread", "--threads", "8", "--timeout", "300", "-b", "0.0.0.0:7071", "app.app:app"]
+```
+
+Start QueueDeck and check the running version.
+
+```bash
+docker compose up -d --wait
+curl -fsS http://127.0.0.1:7071/health
+```
+
+Open [first-time setup](http://127.0.0.1:7071/setup) on the Docker host and create the first administrator before allowing other people to connect. On a headless server, use an SSH tunnel from your computer, replacing `user@server` with your SSH destination.
+
+```bash
+ssh -L 7071:127.0.0.1:7071 user@server
+```
+
+Keep the tunnel open while using the same setup link on your computer. QueueDeck stores its SQLite database under `./data`. Keep that directory and `.env` together when moving the installation. The example requires no Docker socket mount.
+
+## Connect your services
+
+Start with **Users → Connections** for your account. Use service addresses reachable from the QueueDeck container. Inside the container, `localhost` refers to QueueDeck itself.
+
+| Service | What it provides |
+| --- | --- |
+| Jellyfin | Library and playback information, Continue Watching, Next Up and active sessions |
+| Sonarr | Upcoming and missing TV episodes, plus TV download activity |
+| Radarr | Movie releases and movie download activity |
+| Seerr | Search, library availability and media requests |
+| TMDb | Movie and TV metadata, artwork and Discover results |
+| Trakt | Additional discovery sources |
+| Letterboxd | Curated lists from RSS feeds |
+
+Configure Discover sources in **Admin settings**. Start with a TMDb API key, then add Trakt or Letterboxd feeds if you use them. Create additional accounts under **Users** and review each account's connections.
+
+> [!WARNING]
+> Depending on your Seerr API key and permissions, requests made through QueueDeck may be approved automatically. Test a request from a regular QueueDeck account and check its status in Seerr before inviting other users.
+
+### Personal RSS feeds
+
+Open **Preferences → RSS Feeds** and copy the URLs into FreshRSS or another feed reader. Available feeds include Next Up TV, Next Up Anime, Airing Tonight and Latest Unwatched Movies.
+
+Feed URLs contain a personal token. Keep them out of screenshots, logs and public issues. If a URL is exposed, select **Regenerate Feed Token** and update your subscriptions.
+
+If a manual refresh works but new items rarely appear, check the reader's refresh interval for each subscription. For a reader running in another container, use an address it can reach.
+
+## HTTPS and reverse proxies
+
+For Caddy running directly on the same host as Docker, replace the example hostname with your own.
+
+```caddyfile
+queuedeck.example.com {
+    reverse_proxy 127.0.0.1:7071
+    encode zstd gzip
+}
+```
+
+Once HTTPS works, set `SESSION_COOKIE_SECURE` to `"1"` in Compose, run `docker compose up -d` and sign in through HTTPS. The local HTTP example uses `"0"` for initial setup. Keep authenticated pages, APIs and private feeds out of shared caches.
+
+If the proxy runs elsewhere, the example's loopback port will be unreachable. Use a private address accessible to the proxy and restrict access to that port. Keep signing keys, API credentials, databases and backups out of Git.
+
+## Upgrading
+
+1. Record the running image and the host directory or volume mounted at `/data`. Keep your current Compose configuration and signing key.
+2. Make a consistent SQLite backup using the SQLite backup API, or stop QueueDeck before copying the whole data directory. Verify the backup before proceeding.
+3. Test the candidate with a separate copy of the database on another port. Never run two instances against the same live SQLite file. Test accounts can still change real playback and request data.
+4. For the non-root configuration above, UID and GID `10001` need write access to the database **and its directory**. Check this on the copy first, especially when upgrading from a root-run 1.x installation.
+5. Check `/health` for the version and `/healthz` for database readiness. Verify sign-in, preferences, integrations and RSS before switching users over. Retain the previous image and backup until you have verified the upgrade.
+
+## Troubleshooting
+
+- **Discover is slow after restart.** Initial requests may wait for external services while caches warm. Letterboxd lists appear after a successful fetch.
+- **Load More returns fewer titles than expected.** Filtering and duplicate removal can exhaust the available results. QueueDeck checks up to four source pages per batch.
+- **A title appears despite a library filter.** Different providers sometimes identify the same title differently, especially for anime.
+- **The activity pages are missing.** Check that you signed in as an administrator.
+
+When reporting a problem, include the version, browser, affected integration and steps to reproduce it. Redact private URLs, tokens, user details and credentials.
+
+## Development
+
+Run `bash release.sh check` from a clean, committed checkout to build the image and run compatibility, security and regression checks locally. The separate `smoke.py` browser suite uses Playwright and Chromium.
+
+QueueDeck is developed with AI assistance for coding, testing and documentation.
