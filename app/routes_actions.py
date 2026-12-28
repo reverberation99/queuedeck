@@ -1,3 +1,4 @@
+from app.diagnostics import public_error
 import time
 import ipaddress
 from datetime import datetime, timezone
@@ -42,7 +43,7 @@ def discover_hide():
         return jsonify(ok=True, kind="discover_item", item_id=item_id)
 
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500
 
 # -----------------------------
 # Auth guard
@@ -803,7 +804,7 @@ def jellyfin_mark_played():
         timeout=12,
     )
     if r.status_code >= 400:
-        return jsonify({"ok": False, "error": "jellyfin_error", "status": r.status_code, "body": r.text[:300]}), 502
+        return jsonify({"ok": False, "error": "jellyfin_error", "status": r.status_code}), 502
 
     clear_nextup_cache()
     return jsonify({"ok": True})
@@ -834,7 +835,7 @@ def jellyfin_mark_unplayed():
         timeout=12,
     )
     if r.status_code >= 400:
-        return jsonify({"ok": False, "error": "jellyfin_error", "status": r.status_code, "body": r.text[:300]}), 502
+        return jsonify({"ok": False, "error": "jellyfin_error", "status": r.status_code}), 502
 
     clear_nextup_cache()
     return jsonify({"ok": True})
@@ -893,7 +894,7 @@ def stats_hide():
         return jsonify(ok=True, kind=kind, item_id=item_key, label=label)
 
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500
 
 
 @bp.post("/api/action/stats_unhide")
@@ -926,7 +927,7 @@ def stats_unhide():
         return jsonify(ok=True, kind=kind, item_id=item_id)
 
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500
 
 
 @bp.get("/api/hidden/stats")
@@ -972,4 +973,4 @@ def hidden_stats_list():
         return jsonify(ok=True, items=out)
 
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500

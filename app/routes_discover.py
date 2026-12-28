@@ -1,18 +1,14 @@
+from app.diagnostics import event, public_error
 import time
 import threading
 import requests
 
 
-def _qd_tmdb_debug(event: str, **kwargs):
-    try:
-        parts = []
-        for k, v in kwargs.items():
-            parts.append(f"{k}={repr(v)}")
-        print(f"[discover-tmdb] {event} " + " ".join(parts), flush=True)
-    except Exception:
-        pass
+def _qd_tmdb_debug(label, **kwargs):
+    event("discover-tmdb")
 
-from flask import Blueprint, jsonify, render_template, request, current_app, session
+
+from flask import g, Blueprint, jsonify, render_template, request, current_app, session
 
 
 def _proxy_tmdb_url(url: str) -> str:
@@ -214,7 +210,7 @@ def _current_user_hide_nsfw_anime() -> bool:
     user_id = me.get("id")
     if user_id:
         enabled = _get_user_hide_nsfw_anime_flag(user_id)
-        print(f"[discover-nsfw-user] username={me.get('username')!r} id={user_id!r} enabled={enabled}", flush=True)
+        event("discover-nsfw-user")
         return enabled
 
     username = str(me.get("username") or "").strip()
@@ -222,10 +218,10 @@ def _current_user_hide_nsfw_anime() -> bool:
         row = _lookup_user_row_for_admin(username)
         if row:
             enabled = _get_user_hide_nsfw_anime_flag(row["id"])
-            print(f"[discover-nsfw-user] username={username!r} resolved_id={row['id']!r} enabled={enabled}", flush=True)
+            event("discover-nsfw-user")
             return enabled
 
-    print(f"[discover-nsfw-user] username={me.get('username')!r} id={me.get('id')!r} enabled=False reason='no_user_match'", flush=True)
+    event("discover-nsfw-user")
     return False
 
 
@@ -322,7 +318,7 @@ _DISCOVER_ANIME_TMDB_RESOLVE_CACHE_TTL_SEC = 43200  # 12 hours
 _DISCOVER_ANIME_ENRICHED_ITEM_CACHE: dict[tuple[str, str, str], dict] = {}
 _DISCOVER_ANIME_ENRICHED_ITEM_CACHE_TTL_SEC = 43200  # 12 hours
 
-_DISCOVER_CACHE: dict[tuple[str, str, str, str, str, str, str, int, str], dict] = {}
+_DISCOVER_CACHE: dict[tuple, dict] = {}
 def _discover_cache_ttl_sec() -> int:
     try:
         from app.routes_settings import _app_settings
@@ -357,6 +353,11 @@ def _discover_build_key(source: str, media: str, page: int, genre: str = "all", 
         "1" if hide_owned_requested else "0",
         int(page),
         _discover_settings_signature(),
+        session.get("user_id"),
+        request.args.get("min_rating", "").strip(),
+        request.args.get("sort", "").strip().lower() or "recommended",
+        bool(getattr(g, "qd_supplement", False)),
+        request.args.get("single_page") == "1",
     )
 
 
@@ -389,29 +390,36 @@ def _source_cache_set(source: str, media: str, page: int, genre: str = "all", pr
     }
 
 
-def _discover_settings_signature() -> str:
+def _discover_settings_signature() -> tuple:
+    if hasattr(g, "qd_signature"):
+        return g.qd_signature
+    settings = dict(get_db().execute(
+        "SELECT key, value FROM app_settings WHERE key LIKE 'discover_%' "
+        "OR key IN ('tmdb_bearer_token','tmdb_api_key','trakt_client_id')"
+    ))
+    def setting(key, default):
+        return str(settings.get(key) or default)
     parts = [
-        _app_setting("discover_weight_tmdb", "1.0"),
-        _app_setting("discover_weight_trakt", "1.0"),
-        _app_setting("discover_weight_anilist", "0.92"),
-        _app_setting("discover_bonus_2", "0.08"),
-        _app_setting("discover_bonus_3", "0.18"),
-        _app_setting("discover_bonus_4", "0.28"),
-        _app_setting("discover_bonus_5", "0.34"),
-        _app_setting("discover_bonus_6", "0.40"),
-        _app_setting("discover_bonus_5", "0.34"),
-        _app_setting("discover_bonus_6", "0.40"),
-        _app_setting("discover_hot_threshold", "0.82"),
-        _app_setting("discover_enrich_scale", "100"),
-        _app_setting("tmdb_bearer_token", "")[:8],
-        _app_setting("tmdb_api_key", "")[:8],
-        _app_setting("trakt_client_id", "")[:8],
+        setting("discover_weight_tmdb", "1.0"),
+        setting("discover_weight_trakt", "1.0"),
+        setting("discover_weight_anilist", "0.92"),
+        setting("discover_bonus_2", "0.08"),
+        setting("discover_bonus_3", "0.18"),
+        setting("discover_bonus_4", "0.28"),
+        setting("discover_bonus_5", "0.34"),
+        setting("discover_bonus_6", "0.40"),
+        setting("discover_hot_threshold", "0.82"),
+        setting("discover_enrich_scale", "100"),
+        setting("tmdb_bearer_token", "")[:8],
+        setting("tmdb_api_key", "")[:8],
+        setting("trakt_client_id", "")[:8],
     ]
-    return "|".join(parts)
+    g.qd_signature = tuple(parts)
+    return g.qd_signature
 
 
 def _cache_get(source: str, media: str, page: int, genre: str = "all", provider: str = "all", year_from: str = "", year_to: str = "", hide_owned_requested: bool = False):
-    key = (str(source), str(media), str(genre), str(provider), str(year_from), str(year_to), "1" if hide_owned_requested else "0", int(page), _discover_settings_signature())
+    key = _discover_build_key(source, media, page, genre, provider, year_from, year_to, hide_owned_requested)
     row = _DISCOVER_CACHE.get(key)
     if not row:
         return None
@@ -425,14 +433,16 @@ def _cache_get(source: str, media: str, page: int, genre: str = "all", provider:
 
 
 def _cache_set(source: str, media: str, page: int, genre: str = "all", provider: str = "all", year_from: str = "", year_to: str = "", hide_owned_requested: bool = False, payload: dict | None = None):
-    key = (str(source), str(media), str(genre), str(provider), str(year_from), str(year_to), "1" if hide_owned_requested else "0", int(page), _discover_settings_signature())
+    key = _discover_build_key(source, media, page, genre, provider, year_from, year_to, hide_owned_requested)
+    if len(_DISCOVER_CACHE) >= 256:
+        _DISCOVER_CACHE.pop(next(iter(_DISCOVER_CACHE), None), None)
     _DISCOVER_CACHE[key] = {
         "ts": time.time(),
         "payload": payload,
     }
 
 
-_DISCOVER_NEXT_PAGE_WARM_INFLIGHT: set[tuple[str, str, int, str, str, str, str]] = set()
+_DISCOVER_NEXT_PAGE_WARM_INFLIGHT: set[tuple] = set()
 
 
 def _should_background_warm_next_page(source: str, media: str, page: int) -> bool:
@@ -463,7 +473,7 @@ def _background_warm_discover_page(app, source: str, media: str, page: int, genr
     except Exception:
         page = 1
 
-    warm_key = (str(source), str(media), page, str(genre), str(provider), str(year_from), str(year_to))
+    warm_key = (session.get("user_id"), str(source), str(media), page, str(genre), str(provider), str(year_from), str(year_to))
     if warm_key in _DISCOVER_NEXT_PAGE_WARM_INFLIGHT:
         return
 
@@ -495,28 +505,19 @@ def _background_warm_discover_page(app, source: str, media: str, page: int, genr
                     pass
 
                 try:
-                    print(
-                        f"[discover-nextpage-warm] start source={source} media={media} page={page} genre={genre} provider={provider} year_from={year_from} year_to={year_to}",
-                        flush=True
-                    )
+                    event("discover-nextpage-warm")
                 except Exception:
                     pass
 
                 api_discover_items()
 
                 try:
-                    print(
-                        f"[discover-nextpage-warm] done source={source} media={media} page={page}",
-                        flush=True
-                    )
+                    event("discover-nextpage-warm")
                 except Exception:
                     pass
-        except Exception as e:
+        except Exception:
             try:
-                print(
-                    f"[discover-nextpage-warm] error source={source} media={media} page={page} error={str(e)[:220]}",
-                    flush=True
-                )
+                event("discover-nextpage-warm request failed", warning=True)
             except Exception:
                 pass
         finally:
@@ -574,11 +575,7 @@ def _app_float(key: str, default: float) -> float:
 
 
 def _timed(label: str, fn):
-    started = time.time()
-    result = fn()
-    elapsed = round(time.time() - started, 3)
-    print(f"[discover-step] {label} took {elapsed}s", flush=True)
-    return result
+    return fn()
 
 
 def _anime_discover_enabled() -> bool:
@@ -964,7 +961,7 @@ def _qd_get_title_override(title: str) -> str:
     try:
         raw = str(_app_setting("discover_title_overrides", "") or "")
     except Exception as e:
-        _qd_tmdb_debug("override-read-error", title=title, error=str(e))
+        _qd_tmdb_debug("override-read-error", title=title, error=public_error(e))
         return ""
 
     want = _qd_norm_lookup_title(title)
@@ -1013,9 +1010,9 @@ def _tmdb_search_id_for_item(title: str, media_type: str, year: str = "") -> str
         if age <= _DISCOVER_ANIME_TMDB_RESOLVE_CACHE_TTL_SEC:
             tmdb_id = str(cached.get("tmdb_id") or "").strip()
             if tmdb_id:
-                print(f"[anime-resolve-cache] HIT title={original_title!r} year={year!r} id={tmdb_id!r}", flush=True)
+                event("anime-resolve-cache")
             else:
-                print(f"[anime-resolve-cache] NEGATIVE-HIT title={original_title!r} year={year!r}", flush=True)
+                event("anime-resolve-cache")
             return tmdb_id
 
     # If an admin override is being used, trust the override title and do not
@@ -1135,7 +1132,7 @@ def _tmdb_search_id_for_item(title: str, media_type: str, year: str = "") -> str
                     query=query_title,
                     kind=kind,
                     params=params,
-                    error=str(e),
+                    error=public_error(e),
                 )
                 continue
 
@@ -1325,7 +1322,7 @@ def api_discover_for_you_profile():
         profile = build_for_you_profile(limit=200)
         return jsonify(profile)
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500
 
 
 @bp.post("/api/discover/clear-cache")
@@ -1348,10 +1345,10 @@ def api_discover_clear_cache():
         except Exception:
             pass
 
-        print("[discover-cache] cleared", flush=True)
+        event("discover-cache")
         return jsonify(ok=True, cleared=True)
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500
 
 
 @bp.post("/api/discover/library-state")
@@ -1407,19 +1404,11 @@ def api_discover_library_state():
                 "movie_id": ("" if in_library else str(rad.get("movie_id") or "")),
             }
 
-            print(
-                f"[discover-library-state] key={key} "
-                f"title={row.get('title')!r} year={row.get('year')!r} media={row.get('media_type')!r} "
-                f"tmdb={row.get('tmdb_id')!r} imdb={row.get('imdb_id')!r} tvdb={row.get('tvdb_id')!r} "
-                f"lib={bool(lib.get('in_library'))} lib_item={str(lib.get('item_id') or '')!r} "
-                f"sonarr={bool(son.get('in_sonarr'))} sonarr_id={str(son.get('series_id') or '')!r} "
-                f"radarr={bool(rad.get('in_radarr'))} radarr_id={str(rad.get('movie_id') or '')!r}",
-                flush=True
-            )
+            event("discover-library-state")
 
         return jsonify(ok=True, items=merged)
     except Exception as e:
-        return jsonify(ok=False, error=str(e), items={}), 502
+        return jsonify(ok=False, error=public_error(e), items={}), 502
 
 
 @bp.post("/api/discover/warm")
@@ -1431,10 +1420,7 @@ def api_discover_warm():
 
     if bool(_DISCOVER_WARM_STATE.get("running")):
         elapsed_since_start = round(now - float(_DISCOVER_WARM_STATE.get("last_started") or now), 3)
-        print(
-            f"[discover-warm] skipped already_running elapsed_since_start={elapsed_since_start}s",
-            flush=True
-        )
+        event("discover-warm")
         return jsonify(
             ok=True,
             skipped=True,
@@ -1449,11 +1435,7 @@ def api_discover_warm():
     cooldown_remaining = max(0.0, _DISCOVER_WARM_COOLDOWN_SEC - (now - last_finished))
 
     if last_finished > 0 and cooldown_remaining > 0:
-        elapsed_since_finish = round(now - last_finished, 3)
-        print(
-            f"[discover-warm] skipped cooldown_remaining={round(cooldown_remaining, 3)}s elapsed_since_finish={elapsed_since_finish}s",
-            flush=True
-        )
+        event("discover-warm")
         return jsonify(
             ok=True,
             skipped=True,
@@ -1491,7 +1473,7 @@ def api_discover_warm():
             _get_tmdb_trending_cached(media="all", page=1)
             warmed.append("aggregate:tmdb_trending")
         except Exception as e:
-            errors.append(f"aggregate:tmdb_trending:{str(e)[:180]}")
+            errors.append(f"aggregate:tmdb_trending:{public_error(e)[:180]}")
 
         aggregate_seed = []
 
@@ -1500,7 +1482,7 @@ def api_discover_warm():
             aggregate_seed.extend(tmdb_items)
             warmed.append(f"aggregate:tmdb_trending:{len(tmdb_items)}")
         except Exception as e:
-            errors.append(f"aggregate:tmdb_trending:{str(e)[:180]}")
+            errors.append(f"aggregate:tmdb_trending:{public_error(e)[:180]}")
 
         try:
             _DISCOVER_WARM_STATE["phase"] = "trakt"
@@ -1513,7 +1495,7 @@ def api_discover_warm():
                 aggregate_seed.extend(trakt_items)
                 warmed.append(f"aggregate:trakt_trending:{len(trakt_items)}")
         except Exception as e:
-            errors.append(f"aggregate:trakt_trending:{str(e)[:180]}")
+            errors.append(f"aggregate:trakt_trending:{public_error(e)[:180]}")
 
         try:
             _DISCOVER_WARM_STATE["phase"] = "letterboxd"
@@ -1525,7 +1507,7 @@ def api_discover_warm():
             aggregate_seed.extend(lb_items)
             warmed.append(f"aggregate:letterboxd_aggregate:{len(lb_items)}")
         except Exception as e:
-            errors.append(f"aggregate:letterboxd_aggregate:{str(e)[:180]}")
+            errors.append(f"aggregate:letterboxd_aggregate:{public_error(e)[:180]}")
 
         # Prewarm TMDb enrich-by-id cache for aggregate page 1
         try:
@@ -1563,7 +1545,7 @@ def api_discover_warm():
 
             warmed.append(f"aggregate:tmdb_enrich:{warmed_count}")
         except Exception as e:
-            errors.append(f"aggregate:tmdb_enrich:{str(e)[:180]}")
+            errors.append(f"aggregate:tmdb_enrich:{public_error(e)[:180]}")
 
         # -------------------------
         # Anime aggregate prewarm
@@ -1614,7 +1596,7 @@ def api_discover_warm():
 
             warmed.append(f"anime:tmdb_enrich:{warmed_count}")
         except Exception as e:
-            errors.append(f"anime:tmdb_enrich:{str(e)[:180]}")
+            errors.append(f"anime:tmdb_enrich:{public_error(e)[:180]}")
 
         elapsed = round(time.time() - started, 3)
         _DISCOVER_WARM_STATE["last_finished"] = time.time()
@@ -1627,10 +1609,7 @@ def api_discover_warm():
         _DISCOVER_WARM_STATE["percent"] = 100
         _DISCOVER_WARM_STATE["eta_bucket"] = "Finalizing"
 
-        print(
-            f"[discover-warm] elapsed={elapsed}s warmed={len(warmed)} errors={len(errors)} details={warmed}",
-            flush=True
-        )
+        event("discover-warm")
 
         return jsonify(
             ok=True,
@@ -1643,9 +1622,9 @@ def api_discover_warm():
     except Exception as e:
         _DISCOVER_WARM_STATE["running"] = False
         _DISCOVER_WARM_STATE["phase"] = "error"
-        _DISCOVER_WARM_STATE["message"] = f"Discover warm failed: {str(e)[:180]}"
+        _DISCOVER_WARM_STATE["message"] = f"Discover warm failed: {public_error(e)[:180]}"
         _DISCOVER_WARM_STATE["percent"] = 100
-        return jsonify(ok=False, error=str(e)[:300]), 500
+        return jsonify(ok=False, error=public_error(e)[:300]), 500
 
 
 @bp.post("/api/discover/generate-title-overrides")
@@ -1689,7 +1668,7 @@ def api_discover_generate_title_overrides():
             out.append(v)
         return out
 
-    def _search_best(title: str, media_type: str, year: str = "") -> str:
+    def _search_best(cache_key, title: str, media_type: str, year: str = "") -> str:
         kind_order = [media_type] if media_type in ("tv", "movie") else ["tv", "movie"]
 
         for query_title in _variants(title):
@@ -1749,7 +1728,7 @@ def api_discover_generate_title_overrides():
     rows = []
     now = time.time()
 
-    for key, payload in (_DISCOVER_ANIME_TMDB_RESOLVE_CACHE or {}).items():
+    for key, payload in list(_DISCOVER_ANIME_TMDB_RESOLVE_CACHE.items()):
         try:
             age = now - float(payload.get("ts") or 0)
         except Exception:
@@ -1770,7 +1749,7 @@ def api_discover_generate_title_overrides():
         suggestion = ""
 
         if not cached_tmdb_id:
-            suggestion = _search_best(original_title, media_type=media_type, year=year)
+            suggestion = _search_best(key, original_title, media_type=media_type, year=year)
             if not suggestion:
                 continue
 
@@ -1807,10 +1786,7 @@ def api_discover_generate_title_overrides():
 
     deduped = deduped[:50]
 
-    print(
-        f"[discover-generate-title-overrides] cache_entries={len(_DISCOVER_ANIME_TMDB_RESOLVE_CACHE or {})} suggestions={len(deduped)}",
-        flush=True
-    )
+    event("discover-generate-title-overrides")
 
     return jsonify(ok=True, suggestions=deduped)
 
@@ -1950,7 +1926,11 @@ def api_discover_warm_status():
 @bp.post("/api/discover/warm-start")
 @login_required
 def api_discover_warm_start():
-    started = start_discover_warm(force=False)
+    response = current_app.make_response(api_discover_warm())
+    result = response.get_json(silent=True) or {}
+    if not result.get("ok"):
+        return response
+    started = not result.get("skipped")
     return jsonify({
         "ok": True,
         "started": bool(started),
@@ -1979,6 +1959,24 @@ def api_discover_letterboxd_sources():
 @bp.get("/api/discover/items")
 @login_required
 def api_discover_items():
+    return _items_response()
+
+
+def _supplement_page(number):
+    # Reuse the authenticated request and its filters. Never recurse or prefetch here.
+    g.qd_supplement = True
+    try:
+        response = current_app.make_response(_items_response(number))
+        if response.status_code == 200:
+            return response.get_json()
+        return None
+    finally:
+        g.qd_supplement = False
+
+
+def _items_response(extra_page=None):
+    # New UI owns the cursor. Keep legacy page expansion for older clients.
+    single_page = request.args.get("single_page") == "1"
     hide_owned_requested = str(request.args.get("hide_owned_requested") or "0").strip() == "1"
 
     source = str(request.args.get("source") or "aggregate").strip().lower()
@@ -2057,11 +2055,13 @@ def api_discover_items():
             items=[],
         ), 400
 
-    cached = _cache_get(source, media, page, genre, provider, year_from, year_to)
+    if extra_page is not None:
+        page = extra_page
+    cached = _cache_get(source, media, page, genre, provider, year_from, year_to, hide_owned_requested)
     if cached is not None:
         return jsonify(cached)
 
-    build_key = _discover_build_key(source, media, page, genre, provider, year_from, year_to)
+    build_key = _discover_build_key(source, media, page, genre, provider, year_from, year_to, hide_owned_requested)
     build_event = None
     build_owner = False
 
@@ -2072,40 +2072,28 @@ def api_discover_items():
             _DISCOVER_BUILD_EVENTS[build_key] = build_event
             build_owner = True
             try:
-                print(
-                    f"[discover-build-lock] owner source={source} media={media} page={page} genre={genre} provider={provider} year_from={year_from} year_to={year_to}",
-                    flush=True
-                )
+                event("discover-build-lock")
             except Exception:
                 pass
         else:
             build_event = existing_event
             try:
-                print(
-                    f"[discover-build-lock] wait source={source} media={media} page={page} genre={genre} provider={provider} year_from={year_from} year_to={year_to}",
-                    flush=True
-                )
+                event("discover-build-lock")
             except Exception:
                 pass
 
     if not build_owner:
-        waited = build_event.wait(timeout=240)
+        build_event.wait(timeout=240)
         cached = _cache_get(source, media, page, genre, provider, year_from, year_to, hide_owned_requested=hide_owned_requested)
         if cached is not None:
             try:
-                print(
-                    f"[discover-build-lock] reused source={source} media={media} page={page} waited={waited}",
-                    flush=True
-                )
+                event("discover-build-lock")
             except Exception:
                 pass
             return jsonify(cached)
 
         try:
-            print(
-                f"[discover-build-lock] fallback-build source={source} media={media} page={page} waited={waited}",
-                flush=True
-            )
+            event("discover-build-lock")
         except Exception:
             pass
 
@@ -2117,10 +2105,9 @@ def api_discover_items():
                 build_owner = True
 
     try:
-        req_started = time.time()
         items = []
         consume_tmdb_enrich_stats()
-        print(f"[discover] source={source} media={media} genre={genre} provider={provider} year_from={year_from} year_to={year_to} page={page}", flush=True)
+        event("discover")
 
         if source in ("aggregate", "tmdb_trending"):
             enrich_budget = _aggregate_enrich_limit(page)
@@ -2177,7 +2164,6 @@ def api_discover_items():
                 if x.get("tmdb_id")
             }
 
-            enrich_loop_started = time.time()
             for tr in trakt_items:
                 key = (str(tr.get("media_type") or ""), int(tr.get("tmdb_id") or 0))
                 if key in by_key:
@@ -2214,8 +2200,7 @@ def api_discover_items():
                     else:
                         items.append(tr)
 
-            enrich_loop_elapsed = round(time.time() - enrich_loop_started, 3)
-            print(f"[discover-enrich-loop] source={source} page={page} block=trakt_trending_merge elapsed={enrich_loop_elapsed}s", flush=True)
+            event("discover-enrich-loop")
 
             letterboxd_items = []
             if media in ("all", "movie"):
@@ -2224,7 +2209,6 @@ def api_discover_items():
                     lambda: get_letterboxd_popular_aggregate(page=page)
                 )
 
-                enrich_loop_started = time.time()
                 for lb in letterboxd_items:
                     key = (str(lb.get("media_type") or ""), int(lb.get("tmdb_id") or 0))
                     if key in by_key:
@@ -2238,13 +2222,11 @@ def api_discover_items():
                         if key[1]:
                             by_key[key] = lb
 
-                enrich_loop_elapsed = round(time.time() - enrich_loop_started, 3)
-                print(f"[discover-enrich-loop] source={source} page={page} block=letterboxd_merge elapsed={enrich_loop_elapsed}s", flush=True)
+                event("discover-enrich-loop")
 
             # Performance pass:
             # skip trakt_popular inside aggregate mode to reduce first-load latency.
             # Users can still access Trakt Popular from its dedicated source.
-            trakt_pop_items = []
 
             if media == "tv" and int(page) == 1:
                 # Performance pass: skip tvmaze_airing inside aggregate mode
@@ -2387,7 +2369,7 @@ def api_discover_items():
 
         elif source == "anime_aggregate":
             if not _anime_discover_enabled():
-                print(f"[discover-anime] anime_aggregate using Jikan-only mode because discover_weight_anilist <= 0 (page={page})", flush=True)
+                event("discover-anime")
 
                 jikan_hot_items = _timed(
                     f"anime_aggregate jikan_anime_hot page={page}",
@@ -2419,8 +2401,8 @@ def api_discover_items():
                         f"anime_aggregate jikan_anime_hot tmdb_resolve page={page}",
                         lambda: _enrich_anilist_items_with_tmdb(jikan_hot_items)
                     )
-                except Exception as e:
-                    print(f"[discover-anime] jikan_anime_hot failed page={page} error={str(e)[:220]}", flush=True)
+                except Exception:
+                    event("discover-anime request failed", warning=True)
                     jikan_hot_items = []
 
                 try:
@@ -2432,15 +2414,15 @@ def api_discover_items():
                         f"anime_aggregate jikan_anime_rising tmdb_resolve page={page}",
                         lambda: _enrich_anilist_items_with_tmdb(jikan_rising_items)
                     )
-                except Exception as e:
-                    print(f"[discover-anime] jikan_anime_rising failed page={page} error={str(e)[:220]}", flush=True)
+                except Exception:
+                    event("discover-anime request failed", warning=True)
                     jikan_rising_items = []
 
                 items = (anilist_items or []) + (jikan_hot_items or []) + (jikan_rising_items or [])
 
         elif source == "anilist_trending":
             if not _anime_discover_enabled():
-                print(f"[discover-anime] anilist_trending skipped because discover_weight_anilist <= 0 (page={page})", flush=True)
+                event("discover-anime")
                 items = []
             else:
                 items = _timed(
@@ -2463,7 +2445,7 @@ def api_discover_items():
                     lambda: _enrich_anilist_items_with_tmdb(items[:24]) + items[24:]
                 )
             else:
-                print(f"[discover-anime] jikan_anime_hot using raw Jikan items because discover_weight_anilist <= 0 (page={page})", flush=True)
+                event("discover-anime")
 
         elif source == "jikan_anime_rising":
             items = _timed(
@@ -2476,11 +2458,11 @@ def api_discover_items():
                     lambda: _enrich_anilist_items_with_tmdb(items[:24]) + items[24:]
                 )
             else:
-                print(f"[discover-anime] jikan_anime_rising using raw Jikan items because discover_weight_anilist <= 0 (page={page})", flush=True)
+                event("discover-anime")
 
         elif source == "anilist_popular":
             if not _anime_discover_enabled():
-                print(f"[discover-anime] anilist_popular skipped because discover_weight_anilist <= 0 (page={page})", flush=True)
+                event("discover-anime")
                 items = []
             else:
                 items = _timed(
@@ -2494,7 +2476,7 @@ def api_discover_items():
 
         elif source == "anilist_genre":
             if not _anime_discover_enabled():
-                print(f"[discover-anime] anilist_genre skipped because discover_weight_anilist <= 0 (page={page})", flush=True)
+                event("discover-anime")
                 items = []
             else:
                 anime_genre = _normalize_anilist_genre_name(genre)
@@ -2507,6 +2489,7 @@ def api_discover_items():
                     lambda: _enrich_anilist_items_with_tmdb(items)
                 )
 
+        source_had_rows = bool(items)
         if source in ("anime_aggregate", "anilist_trending", "anilist_popular", "anilist_genre", "jikan_anime_hot", "jikan_anime_rising"):
             if _current_user_hide_nsfw_anime():
                 before_items = list(items or [])
@@ -2521,23 +2504,12 @@ def api_discover_items():
 
                 items = filtered
 
-                print(f"[discover-nsfw] source={source} before={len(before_items)} after={len(items)} removed={len(removed_titles)}", flush=True)
+                event("discover-nsfw")
                 if removed_titles:
-                    print(f"[discover-nsfw] removed_titles={removed_titles[:25]}", flush=True)
+                    event("discover-nsfw")
 
-        enrich_stats = consume_tmdb_enrich_stats()
-        try:
-            print(
-                f"[discover-enrich] source={source} page={page} budget={enrich_budget} used={enrich_used} "
-                f"hits={enrich_stats.get('hits',0)} misses={enrich_stats.get('misses',0)} none_hits={enrich_stats.get('none_hits',0)}",
-                flush=True
-            )
-        except Exception:
-            print(
-                f"[discover-enrich] source={source} page={page} "
-                f"hits={enrich_stats.get('hits',0)} misses={enrich_stats.get('misses',0)} none_hits={enrich_stats.get('none_hits',0)}",
-                flush=True
-            )
+        consume_tmdb_enrich_stats()
+        event("discover-enrich")
 
         if source in ("aggregate", "trakt_trending", "trakt_popular"):
             artwork_budget = 0
@@ -2567,10 +2539,7 @@ def api_discover_items():
                     )
                 )
             else:
-                print(
-                    f"[discover-artwork] skipped fill_missing_tmdb_artwork source={source} page={page} budget=0",
-                    flush=True
-                )
+                event("discover-artwork")
 
         weights = {
             "tmdb_trending": _app_float("discover_weight_tmdb", 1.0),
@@ -2635,7 +2604,7 @@ def api_discover_items():
             if hide_owned_requested and items:
                 try:
                     TARGET_COUNT = 20
-                    MAX_EXTRA_PAGES = 3
+                    MAX_EXTRA_PAGES = 0 if single_page or extra_page else 3
 
                     collected = []
                     current_items = items
@@ -2677,7 +2646,7 @@ def api_discover_items():
                             if not (owned or requested):
                                 collected.append(it)
 
-                        print(f"[discover-hide-owned] pass page={current_page} collected={len(collected)}", flush=True)
+                        event("discover-hide-owned")
 
                         if len(collected) >= TARGET_COUNT:
                             break
@@ -2687,19 +2656,8 @@ def api_discover_items():
 
                         # fetch next page
                         next_page = current_page + 1
-                        more_payload = _cache_get(source, media, next_page, genre, provider, year_from, year_to)
-
-                        if more_payload is None:
-                            more_payload = _build_discover_payload(
-                                source=source,
-                                media=media,
-                                page=next_page,
-                                genre=genre,
-                                provider=provider,
-                                year_from=year_from,
-                                year_to=year_to,
-                            )
-
+                        items = collected
+                        more_payload = _supplement_page(next_page)
                         more_items = (more_payload or {}).get("items") or []
                         if not more_items:
                             break
@@ -2708,11 +2666,11 @@ def api_discover_items():
                         current_page = next_page
                         extra_fetches += 1
 
-                    print(f"[discover-hide-owned] final count={len(collected)}", flush=True)
+                    event("discover-hide-owned")
                     items = collected
 
-                except Exception as e:
-                    print(f"[discover-hide-owned] error={e}", flush=True)
+                except Exception:
+                    event("discover-hide-owned request failed", warning=True)
 
 
         except Exception:
@@ -2748,10 +2706,7 @@ def api_discover_items():
                 fallback_poster_hits += 1
 
         if fallback_poster_hits:
-            print(
-                f"[discover-poster-fallback] source={source} page={page} filled={fallback_poster_hits}",
-                flush=True
-            )
+            event("discover-poster-fallback")
 
         # Prefer poster-bearing items on deeper aggregate pages.
         # If deep pages are filled with valid TMDb items that simply have no poster,
@@ -2762,7 +2717,7 @@ def api_discover_items():
             except Exception:
                 pnum = 1
 
-            if pnum >= 8 and items:
+            if not single_page and extra_page is None and pnum >= 8 and items:
                 target_count = len(items)
                 max_extra_pages = 3
 
@@ -2794,27 +2749,7 @@ def api_discover_items():
                 next_page = pnum + 1
 
                 while len(collected) < target_count and extra_used < max_extra_pages:
-                    more_payload = _cache_get(
-                        source, media, next_page, genre, provider, year_from, year_to,
-                        hide_owned_requested=hide_owned_requested
-                    )
-
-                    # If not cached, trigger normal build path by calling cache again
-                    if more_payload is None:
-                        try:
-                            # trigger build via normal pipeline
-                            _ = _cache_get(source, media, next_page, genre, provider, year_from, year_to)
-                            more_payload = _cache_get(
-                                source, media, next_page, genre, provider, year_from, year_to,
-                                hide_owned_requested=hide_owned_requested
-                            )
-                        except Exception as e:
-                            print(f"[discover-deep-posters] build failed page={next_page} err={e}", flush=True)
-                            break
-
-                    if more_payload is None:
-                        break
-
+                    more_payload = _supplement_page(next_page)
                     more_items = more_payload.get("items") or []
                     if not more_items:
                         break
@@ -2834,11 +2769,7 @@ def api_discover_items():
                     next_page += 1
 
                 if collected:
-                    print(
-                        f"[discover-deep-posters] source={source} page={pnum} "
-                        f"before={len(items)} poster_items={len(deduped)} final={len(collected)} extra_pages={extra_used}",
-                        flush=True
-                    )
+                    event("discover-deep-posters")
                     items = collected[:target_count]
 
         if source == "aggregate":
@@ -2890,11 +2821,11 @@ def api_discover_items():
                             filtered.append(items[idx])
 
                 if filtered:
-                    print(f"[discover-filter] for_you filtered {len(items)} -> {len(filtered)}", flush=True)
+                    event("discover-filter")
                     items = filtered
 
-        except Exception as e:
-            print(f"[discover-filter] failed: {e}", flush=True)
+        except Exception:
+            event("discover-filter request failed", warning=True)
 
         payload = {
             "ok": True,
@@ -2908,8 +2839,9 @@ def api_discover_items():
             "page": page,
             "items": items,
         }
-        elapsed = round(time.time() - req_started, 3)
-        print(f"[discover-timing] source={source} page={page} items={len(items)} elapsed={elapsed}s", flush=True)
+        if single_page:
+            payload["source_exhausted"] = not source_had_rows
+        event("discover-timing")
         _cache_set(source, media, page, genre, provider, year_from, year_to, hide_owned_requested=hide_owned_requested, payload=payload)
 
         try:
@@ -2917,7 +2849,7 @@ def api_discover_items():
         except Exception:
             current_page = 1
 
-        if _should_background_warm_next_page(source, media, current_page):
+        if not single_page and extra_page is None and not hide_owned_requested and min_rating is None and request.args.get("sort") in (None, "", "recommended") and _should_background_warm_next_page(source, media, current_page):
             next_page = current_page + 1
             if _cache_get(source, media, next_page, genre, provider, year_from, year_to, hide_owned_requested=False) is None:
                 _background_warm_discover_page(
@@ -2940,14 +2872,13 @@ def api_discover_items():
         return jsonify(payload)
     except Exception as e:
         try:
-            elapsed = round(time.time() - req_started, 3)
-            print(f"[discover-timing] source={source} page={page} failed_after={elapsed}s error={e}", flush=True)
+            event("discover-timing request failed", warning=True)
         except Exception:
             pass
         return jsonify(
             ok=False,
             configured=True,
-            error=str(e),
+            error=public_error(e),
             items=[],
         ), 502
     finally:
@@ -2959,10 +2890,7 @@ def api_discover_items():
                     if cur is build_event:
                         _DISCOVER_BUILD_EVENTS.pop(build_key, None)
                 try:
-                    print(
-                        f"[discover-build-lock] release source={source} media={media} page={page}",
-                        flush=True
-                    )
+                    event("discover-build-lock")
                 except Exception:
                     pass
         except Exception:

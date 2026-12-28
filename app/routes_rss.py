@@ -5,7 +5,7 @@ import requests
 from flask import Blueprint, Response, abort, request
 
 from .db import get_db
-from .clients.jellyfin import find_user_id_by_name, get_recent_unwatched_movies
+from .clients.jellyfin import find_user_id_by_name
 from .models_settings import get_user_setting_scoped
 
 bp = Blueprint("rss", __name__)

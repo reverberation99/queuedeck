@@ -4,6 +4,7 @@ from pathlib import Path
 from flask import Flask
 
 from .db import init_app
+from .diagnostics import configure
 from .utils.auth import current_user
 
 # Modules that SHOULD expose a Flask blueprint named `bp`
@@ -42,9 +43,13 @@ def create_app() -> Flask:
         static_folder="static",
     )
 
+    configure(app)
+
     # sessions/login
     app.config["SESSION_COOKIE_NAME"] = os.getenv("QD_COOKIE_NAME", "queuedeck2")
     app.secret_key = os.getenv("SECRET_KEY", "")
+    if not app.secret_key.strip():
+        raise RuntimeError("Set SECRET_KEY before starting QueueDeck")
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_SECURE"] = bool(int(os.getenv("SESSION_COOKIE_SECURE", "0") or "0"))
@@ -78,17 +83,7 @@ def create_app() -> Flask:
             "version": app.config.get("APP_VERSION", "dev"),
         }
 
-    # Register blueprints if present
     for modname in BLUEPRINT_MODULES:
-        try:
-            mod = importlib.import_module(modname)
-            bp = getattr(mod, "bp", None)
-            if bp is None:
-                app.logger.warning("%s imported but has no `bp` blueprint", modname)
-                continue
-            app.register_blueprint(bp)
-            app.logger.info("Registered blueprint: %s", modname)
-        except Exception as e:
-            app.logger.warning("Blueprint load failed for %s: %s", modname, e)
+        app.register_blueprint(importlib.import_module(modname).bp)
 
     return app

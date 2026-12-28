@@ -1,3 +1,4 @@
+from app.diagnostics import public_error
 import sqlite3
 import time
 from collections import defaultdict, deque
@@ -290,7 +291,7 @@ def login_audit_summary():
             ],
         )
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500
 
 
 @bp.route("/admin/api/login-audit/recent", methods=["GET"])
@@ -331,7 +332,7 @@ def login_audit_recent():
             ],
         )
     except Exception as e:
-        return jsonify(ok=False, error=str(e), items=[]), 500
+        return jsonify(ok=False, error=public_error(e), items=[]), 500
 
 
 @bp.route("/admin/api/login-audit/clear", methods=["POST"])
@@ -346,7 +347,7 @@ def login_audit_clear():
         db.commit()
         return jsonify(ok=True)
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500
 
 
 

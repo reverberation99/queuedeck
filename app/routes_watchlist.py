@@ -1,10 +1,11 @@
+from app.diagnostics import event, public_error
 import os
 import requests
 from flask import Blueprint, render_template, jsonify, request
 from datetime import datetime, timedelta, timezone
 
 from .utils.auth import login_required, current_user
-from .clients.sonarr import get_calendar, get_series_slug_map
+from .clients.sonarr import get_series_slug_map
 from .clients.radarr import get_upcoming_missing, enrich_movies_with_tmdb_release_dates
 from .clients.jellyfin_for_you import _fetch_recently_played, _get_user_id
 from .models_settings import get_user_setting_scoped
@@ -126,8 +127,8 @@ def _safe_sonarr_calendar(start_date: str, end_date: str) -> list[dict]:
         r.raise_for_status()
         data = r.json() or []
         return data if isinstance(data, list) else []
-    except Exception as e:
-        print(f"[watchlist-tv] sonarr calendar failed: {e}", flush=True)
+    except Exception:
+        event("watchlist-tv request failed", warning=True)
         return []
 
 
@@ -225,8 +226,8 @@ def _fetch_recent_tv_titles(limit: int = 250) -> set[str]:
                 out.add(_norm_title(title))
 
         return out
-    except Exception as e:
-        print(f"[watchlist-tv] jellyfin recent titles failed: {e}", flush=True)
+    except Exception:
+        event("watchlist-tv request failed", warning=True)
         return set()
 
 
@@ -399,8 +400,8 @@ def _seerr_watchlist_payload() -> dict:
             return data if isinstance(data, dict) else {}
 
         return {}
-    except Exception as e:
-        print(f"[watchlist-movies] seerr fallback failed: {e}", flush=True)
+    except Exception:
+        event("watchlist-movies request failed", warning=True)
         return {}
 
 
@@ -1119,8 +1120,8 @@ def api_watchlist():
                         })
 
                 movies.sort(key=lambda x: _parse_dt(x["release_date"]) or datetime.max.replace(tzinfo=timezone.utc))
-            except Exception as e:
-                print(f"[watchlist-movies] radarr load failed: {e}", flush=True)
+            except Exception:
+                event("watchlist-movies request failed", warning=True)
 
         
         # ================= SEEN =================
@@ -1208,8 +1209,8 @@ def api_watchlist():
                 seen["movies"] = seen["movies"][:seen_display_cap]
                 seen["series"] = seen["series"][:seen_display_cap]
 
-        except Exception as e:
-            print(f"[seen] error: {e}", flush=True)
+        except Exception:
+            event("seen request failed", warning=True)
 
         if (not radarr_user_ok) and not movies:
             seerr_payload = _seerr_watchlist_payload()
@@ -1233,7 +1234,7 @@ def api_watchlist():
         return jsonify(ok=True, tv=tv, movies=movies, calendar=calendar_items, seen=seen)
 
     except Exception as e:
-        return jsonify(ok=False, error=str(e), tv=[], movies=[], calendar=[], seen={"movies":[],"series":[]}), 500
+        return jsonify(ok=False, error=public_error(e), tv=[], movies=[], calendar=[], seen={"movies":[],"series":[]}), 500
 
 
 @bp.get("/api/watchlist/community-ratings")

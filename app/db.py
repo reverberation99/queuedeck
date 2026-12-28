@@ -81,8 +81,6 @@ def get_db() -> sqlite3.Connection:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
 
-        # Make sure required tables exist
-        ensure_schema(conn)
 
         g.db = conn
 
@@ -103,3 +101,5 @@ def init_app(app):
     Flask app hook for sqlite cleanup.
     """
     app.teardown_appcontext(close_db)
+    with app.app_context():
+        ensure_schema(get_db())

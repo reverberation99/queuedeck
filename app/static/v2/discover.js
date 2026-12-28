@@ -113,7 +113,10 @@
       }
     }
 
-    let discoverPage = 1;
+    let discoverPage = 0;
+    let discoverPending = [];
+    let discoverExhausted = false;
+    const discoverPageBudget = 4;
     let discoverLoadInFlightKey = "";
     const discoverPrefetchCache = new Map();
     const discoverPrefetchInFlight = new Map();
@@ -128,7 +131,7 @@
       const yearTo = discoverYearTo ? String(discoverYearTo.value || "").trim() : "";
 
             const hideOwnedRequested = getHideOwnedRequested() ? "&hide_owned_requested=1" : "";
-      return `/api/discover/items?source=${encodeURIComponent(source)}&media=${encodeURIComponent(media)}&genre=${encodeURIComponent(genre)}&provider=${encodeURIComponent(provider)}&min_rating=${encodeURIComponent(minRating)}&year_from=${encodeURIComponent(yearFrom)}&year_to=${encodeURIComponent(yearTo)}&page=${encodeURIComponent(page)}&sort=${encodeURIComponent(discoverSort?.value || "")}${hideOwnedRequested}`;
+      return `/api/discover/items?single_page=1&source=${encodeURIComponent(source)}&media=${encodeURIComponent(media)}&genre=${encodeURIComponent(genre)}&provider=${encodeURIComponent(provider)}&min_rating=${encodeURIComponent(minRating)}&year_from=${encodeURIComponent(yearFrom)}&year_to=${encodeURIComponent(yearTo)}&page=${encodeURIComponent(page)}&sort=${encodeURIComponent(discoverSort?.value || "")}${hideOwnedRequested}`;
     }
 
     function discoverPrefetchKey(page=1){
@@ -556,14 +559,14 @@
       });
     }
 
-    function renderItems(items, append=false){
+    function prepareDiscoverItems(items){
       const consensusMode = discoverConsensus ? discoverConsensus.value : "all";
       const genreMode = discoverGenre ? discoverGenre.value : "all";
       const sortMode = discoverSort ? discoverSort.value : "trending";
       const mode = discoverMode ? discoverMode.value : "standard";
       const providerMode = discoverProvider ? discoverProvider.value : "all";
       const sourceMode = discoverSource ? String(discoverSource.value || "").trim() : "";
-      const discoverLimit = Math.max(6, Math.min(48, Number(qdDiscoverResultsLimit || 24) || 24));
+
 
       const yearFromVal = discoverYearFrom ? String(discoverYearFrom.value || "").trim() : "";
       const yearToVal = discoverYearTo ? String(discoverYearTo.value || "").trim() : "";
@@ -1001,8 +1004,22 @@
         // recommended = preserve upstream/default ranking
       }
 
-      items = dedupeDiscoverItems(items, append);
-      items = Array.isArray(items) ? items.slice(0, discoverLimit) : [];
+      return items;
+    }
+
+    function renderItems(items, append=false){
+      const consensusMode = discoverConsensus ? discoverConsensus.value : "all";
+      const genreMode = discoverGenre ? discoverGenre.value : "all";
+      const sortMode = discoverSort ? discoverSort.value : "trending";
+      const mode = discoverMode ? discoverMode.value : "standard";
+      const providerMode = discoverProvider ? discoverProvider.value : "all";
+      const sourceMode = discoverSource ? String(discoverSource.value || "").trim() : "";
+
+
+      const yearFromVal = discoverYearFrom ? String(discoverYearFrom.value || "").trim() : "";
+      const yearToVal = discoverYearTo ? String(discoverYearTo.value || "").trim() : "";
+      const yearFromNum = yearFromVal ? Number(yearFromVal) : null;
+      const yearToNum = yearToVal ? Number(yearToVal) : null;
 
       if (!Array.isArray(items) || !items.length){
         if (!append){
@@ -1034,18 +1051,9 @@
               : "Nothing returned for this source yet.";
           setStatus(msg, "");
         } else {
-          discoverHasMore = false;
-          if (discoverLoadMoreTimeout){
-            clearTimeout(discoverLoadMoreTimeout);
-            discoverLoadMoreTimeout = null;
-          }
-          if (discoverLoadMoreBtn){
-            discoverLoadMoreBtn.style.display = "none";
-            discoverLoadMoreBtn.disabled = false;
-            discoverLoadMoreBtn.textContent = "Load More";
-          }
-          setStatus("No more results to load.", "");
+          setStatus(discoverHasMore ? "No new matches in this batch. Load More to keep looking." : "No more results to load.", "");
         }
+        if (discoverLoadMoreBtn) discoverLoadMoreBtn.style.display = discoverHasMore ? "" : "none";
         return;
       }
 
@@ -1338,7 +1346,7 @@
       wireWhyCloseButtons();
       wireDiscoverHideButtons();
       hydrateDiscoverPosters();
-      hydrateLibraryState();
+      if (!getHideOwnedRequested()) hydrateLibraryState(items.length);
 
       if (discoverLoadMoreBtn){
         discoverLoadMoreBtn.style.display = discoverHasMore ? "" : "none";
@@ -1421,223 +1429,100 @@
       }
     }
 
-    function qdDiscoverStateKey(item){
-      const mediaType = String(item?.media_type || item?.mediaType || "").trim().toLowerCase();
-      const tmdbId = String(item?.tmdb_id || item?.tmdbId || "").trim();
-      const title = String(item?.title || item?.name || "").trim().toLowerCase();
-      const year = String(item?.year || "").trim();
 
-      if (tmdbId){
-        return `${mediaType}:tmdb:${tmdbId}`;
-      }
-
-      const key = title.replace(/[^a-z0-9]+/g, "");
-      return `${mediaType}:${key}::${year}`;
-    }
-
-    async function qdFilterForYouOwnedRequested(items){
-      const rows = Array.isArray(items) ? items : [];
-      if (!rows.length) return rows;
-
-      try{
+    async function excludeOwned(rows){
+      const matches = [];
+      for (let offset=0; offset<rows.length; offset+=80){
+        const chunk = rows.slice(offset,offset+80);
+        const items = chunk.map(({title,year,media_type,tmdb_id,imdb_id,tvdb_id},idx) => ({
+          key: "row-"+idx,title,year,media_type,tmdb_id,imdb_id,tvdb_id
+        }));
         const r = await fetch("/api/discover/library-state", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items: rows })
+          method:"POST", credentials:"same-origin",
+          headers:{"Content-Type":"application/json"}, body:JSON.stringify({items})
         });
-
-        const j = await r.json().catch(() => ({}));
-        const stateMap = (j && j.items && typeof j.items === "object") ? j.items : {};
-
-        const filtered = rows.filter((item, idx) => {
-          const state = stateMap[`row-${idx}`] || {};
-
-          const owned =
-            !!state.in_library ||
-            !!state.in_sonarr ||
-            !!state.in_radarr;
-
-          return !owned;
-        });
-
-        console.log("For You filter:", {
-          original: rows.length,
-          filtered: filtered.length,
-          sample0: stateMap["row-0"] || {}
-        });
-
-        return filtered.length ? filtered : rows;
-      }catch(e){
-        console.warn("For You filter failed", e);
-        return rows;
+        const result = await r.json();
+        if (!r.ok || !result.ok || !result.items) throw new Error("Library check unavailable. Please retry.");
+        matches.push(...chunk.filter((_,idx) => {
+          const state = result.items["row-"+idx] || {};
+          return !(state.in_library || state.in_sonarr || state.in_radarr);
+        }));
       }
+      return matches;
     }
 
     async function loadDiscover(page=1, append=false){
-      const inFlightKey = JSON.stringify({
-        page: Number(page || 1),
-        append: !!append,
-        source: (discoverSource && discoverSource.value) || "",
-        media: (discoverMedia && discoverMedia.value) || "",
-        genre: (discoverGenre && discoverGenre.value) || "",
-        provider: (discoverProvider && discoverProvider.value) || "",
-        min_rating: (discoverMinRating && discoverMinRating.value) || "",
-        year_from: (discoverYearFrom && discoverYearFrom.value) || "",
-        year_to: (discoverYearTo && discoverYearTo.value) || "",
-      });
-
-      if (discoverLoadInFlightKey === inFlightKey){
-        console.warn("Skipping duplicate discover load", inFlightKey);
-        return;
-      }
-
-      discoverLoadInFlightKey = inFlightKey;
-
       const source = discoverSource.value || "tmdb_trending";
-      await qdLoadForYouProfile();
-
-      const isAnimeSource =
-        source === "anime_aggregate" ||
-        source === "anilist_trending" ||
-        source === "anilist_popular" ||
-        source === "anilist_genre" ||
-        source === "jikan_anime_hot" ||
-        source === "jikan_anime_rising";
-
-      if (isAnimeSource && discoverMedia && String(discoverMedia.value || "") !== "tv"){
-        discoverMedia.value = "tv";
-      }
-
-      const media = isAnimeSource ? "tv" : (discoverMedia.value || "all");
-      const genre = discoverGenre ? (discoverGenre.value || "all") : "all";
-      const provider = discoverProvider ? (discoverProvider.value || "all") : "all";
-      const minRating = discoverMinRating ? String(discoverMinRating.value || "").trim() : "";
-      const yearFrom = discoverYearFrom ? String(discoverYearFrom.value || "").trim() : "";
-      const yearTo = discoverYearTo ? String(discoverYearTo.value || "").trim() : "";
-
-      const requestSeq = ++discoverRequestSeq;
-      discoverActiveRequestSeq = requestSeq;
-
+      if (discoverMedia && /^(anime_aggregate|anilist_|jikan_)/.test(source)) discoverMedia.value = "tv";
+      const inFlightKey = JSON.stringify([discoverBuildUrl(page), append, discoverMode?.value, discoverConsensus?.value]);
+      if (discoverLoadInFlightKey === inFlightKey || (append && discoverLoadInFlightKey)) return;
+      discoverLoadInFlightKey = inFlightKey;
+      const seq = ++discoverRequestSeq;
+      discoverActiveRequestSeq = seq;
+      const active = () => seq === discoverActiveRequestSeq;
+      const limit = qdDiscoverResultsLimit;
+      const checkOwned = getHideOwnedRequested() ||
+        ((source === "aggregate" || source === "anime_aggregate") && discoverSort?.value === "for_you");
+      clearTimeout(discoverLoadMoreTimeout);
       if (!append){
-        discoverPage = 1;
-        discoverHasMore = true;
-        setStatus("Loading discover data…", "");
+        discoverPending = [];
+        discoverPage = 0;
+        discoverExhausted = false;
         discoverGrid.innerHTML = "";
-        if (discoverLoadMoreBtn){
-          discoverLoadMoreBtn.style.display = "none";
-          discoverLoadMoreBtn.disabled = false;
-          discoverLoadMoreBtn.textContent = "Load More";
-        }
-      } else {
-        setStatus("Loading more discover data…", "");
-        if (discoverLoadMoreBtn){
-          discoverLoadMoreBtn.disabled = true;
-          discoverLoadMoreBtn.innerHTML = '<span class="btnSpinner"></span>Loading…';
-        }
-
-        // Let the browser paint the button state before the fetch work begins.
-        await new Promise(resolve => requestAnimationFrame(() => resolve()));
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        if (discoverLoadMoreTimeout){
-          clearTimeout(discoverLoadMoreTimeout);
-        }
-        discoverLoadMoreTimeout = setTimeout(() => {
-          setStatus("Load more is taking unusually long, but is still loading…", "bad");
-        }, 30000);
       }
+      setStatus(append ? "Loading more discover data…" : "Loading discover data…", "");
+      if (discoverLoadMoreBtn){
+        if (!append) discoverLoadMoreBtn.style.display = "none";
+        discoverLoadMoreBtn.disabled = true;
+        discoverLoadMoreBtn.innerHTML = '<span class="btnSpinner"></span>Loading…';
+      }
+      discoverLoadMoreTimeout = setTimeout(() => {
+        if (active()) setStatus("Still looking for matches…", "");
+      }, 30000);
 
+      // Only advance after the whole batch succeeds. Retrying never skips a page.
+      let cursor = discoverPage;
+      let exhausted = discoverExhausted;
+      let queue = discoverPending.slice();
       try{
-        const { r, j } = await fetchDiscoverPayload(page);
-
-        if (requestSeq !== discoverActiveRequestSeq){
-          return;
-        }
-
-        if (!r.ok || !j.ok){
-          const err = j.error || (r.status === 400 ? "Discover source not configured." : ("HTTP " + r.status));
-          if (err === "tmdb_not_configured"){
-            renderNotConfigured();
-            return;
+        if (!append) await qdLoadForYouProfile();
+        if (checkOwned && queue.length) queue = await excludeOwned(queue);
+        if (!active()) return;
+        for (let n=0; n<discoverPageBudget && queue.length<limit && !exhausted; n++){
+          const {r,j} = await fetchDiscoverPayload(cursor + 1);
+          if (!active()) return;
+          if (!r.ok || !j?.ok || !Array.isArray(j.items)){
+            if (!append && j?.error === "tmdb_not_configured") return renderNotConfigured();
+            if (j?.error === "trakt_not_configured") throw new Error("Configure Trakt in Preferences.");
+            throw new Error(j?.error || ("HTTP " + r.status));
           }
-          if (err === "trakt_not_configured"){
-            setStatus("Trakt is not configured yet. Add a Trakt Client ID in Preferences.", "bad");
-            discoverGrid.innerHTML = "";
-            return;
-          }
-          setStatus("Discover failed: " + err, "bad");
-          return;
+          cursor++;
+          exhausted = j.source_exhausted === true;
+          let rows = dedupeDiscoverItems(prepareDiscoverItems(j.items),append);
+          if (checkOwned && rows.length) rows = await excludeOwned(rows);
+          if (!active()) return;
+          queue = dedupeDiscoverItems(queue.concat(rows),append);
         }
-
-        let debugItems = j.items || [];
-        console.log("Discover items count:", debugItems.length);
-
-        if ((source === "aggregate" || source === "anime_aggregate") && String(discoverSort?.value || "") === "for_you"){
-          debugItems = await qdFilterForYouOwnedRequested(debugItems);
-          console.log("Discover For You filtered count:", debugItems.length);
-        }
-          j.items = debugItems;
-
-        const genreCounts = {};
-        for (const i of debugItems){
-          const ids1 = Array.isArray(i.genre_ids) ? i.genre_ids.map(x => String(x)) : [];
-          const ids2 = Array.isArray(i.genres)
-            ? i.genres
-                .map(g => (g && typeof g === "object" && g.id != null) ? String(g.id) : null)
-                .filter(Boolean)
-            : [];
-          const gids = [...new Set([...ids1, ...ids2])];
-          for (const g of gids){
-            genreCounts[g] = (genreCounts[g] || 0) + 1;
-          }
-        }
-        console.log("Discover genre counts:", genreCounts);
-
-        if (requestSeq !== discoverActiveRequestSeq){
-          return;
-        }
-
-        discoverHasMore = Array.isArray(debugItems) && debugItems.length > 0;
-        discoverPage = page;
-
-        if (discoverHasMore){
-          const nextPage = Number(page || 1) + 1;
-          prefetchDiscoverPage(nextPage);
-
-          if (!append && nextPage === 2 && (source === "anime_aggregate" || source === "aggregate" || source.startsWith("letterboxd_"))){
-            setTimeout(() => prefetchDiscoverPage(nextPage), 250);
-          }
-        }
-
-        renderItems(debugItems, append);
-
-        if (discoverLoadMoreTimeout){
-          clearTimeout(discoverLoadMoreTimeout);
-          discoverLoadMoreTimeout = null;
-        }
-        if (discoverLoadMoreBtn){
-          discoverLoadMoreBtn.disabled = false;
-          discoverLoadMoreBtn.textContent = "Load More";
-        }
+        if (!active()) return;
+        discoverHasMore = !exhausted || queue.length > limit;
+        renderItems(queue.slice(0,limit),append);
+        discoverPending = queue.slice(limit);
+        discoverPage = cursor;
+        discoverExhausted = exhausted;
+        if (!exhausted && discoverPending.length < limit) prefetchDiscoverPage(cursor+1);
       }catch(e){
-        if (requestSeq !== discoverActiveRequestSeq){
-          return;
-        }
-        if (discoverLoadMoreTimeout){
+        if (active()) setStatus("Discover failed: " + (e.message || e), "bad");
+      }finally{
+        if (active()){
+          discoverLoadInFlightKey = "";
           clearTimeout(discoverLoadMoreTimeout);
-          discoverLoadMoreTimeout = null;
+          if (discoverLoadMoreBtn){
+            discoverLoadMoreBtn.disabled = false;
+            discoverLoadMoreBtn.textContent = "Load More";
+          }
         }
-        if (discoverLoadMoreBtn){
-          discoverLoadMoreBtn.disabled = false;
-          discoverLoadMoreBtn.textContent = "Load More";
-        }
-        setStatus("Discover failed: " + (e.message || e), "bad");
       }
-    
-      discoverLoadInFlightKey = "";
     }
-
 
     async function requestItem(card, btn, destination=""){
       const mediaType = String(card.getAttribute("data-media-type") || "");
@@ -1697,8 +1582,8 @@
       }
     }
 
-    async function hydrateLibraryState(){
-      const cards = [...discoverGrid.querySelectorAll(".discoverItem[data-discover-key]")];
+    async function hydrateLibraryState(count){
+      const cards = [...discoverGrid.querySelectorAll(".discoverItem[data-discover-key]")].slice(-count);
       if (!cards.length) return;
 
       const items = cards.map(card => ({

@@ -1,3 +1,4 @@
+from app.diagnostics import event
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -198,20 +199,20 @@ def _tmdb_release_dates_for_movie(tmdb_id: str, region: str = "US") -> dict:
     if not tmdb_id:
         return {}
 
+    key = (tmdb_id, region)
     now_ts = time.time()
     rows_cache = _TMDB_RELEASE_CACHE.setdefault("rows", {})
     ts_cache = _TMDB_RELEASE_CACHE.setdefault("ts", {})
 
-    cached = rows_cache.get(tmdb_id)
-    cached_ts = float(ts_cache.get(tmdb_id) or 0.0)
-    if cached and (now_ts - cached_ts) < _TMDB_RELEASE_TTL_SEC:
+    cached = rows_cache.get(key)
+    cached_ts = float(ts_cache.get(key) or 0.0)
+    ttl = _TMDB_RELEASE_TTL_SEC if cached else 300
+    if cached is not None and (now_ts - cached_ts) < ttl:
         return dict(cached)
 
     headers = _tmdb_headers()
     params = _tmdb_params()
     if not headers and not params:
-        rows_cache[tmdb_id] = {}
-        ts_cache[tmdb_id] = now_ts
         return {}
 
     try:
@@ -219,14 +220,18 @@ def _tmdb_release_dates_for_movie(tmdb_id: str, region: str = "US") -> dict:
             f"https://api.themoviedb.org/3/movie/{tmdb_id}/release_dates",
             headers=headers,
             params=params,
-            timeout=20,
+            timeout=(4, 8),
         )
         r.raise_for_status()
         data = r.json() or {}
     except Exception as e:
-        print(f"[watchlist-tmdb] release_dates failed tmdb_id={tmdb_id!r} err={e}", flush=True)
-        rows_cache[tmdb_id] = {}
-        ts_cache[tmdb_id] = now_ts
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        if status == 404:
+            rows_cache[key] = {}
+            ts_cache[key] = now_ts
+        else:
+            # Requests exceptions may contain the full URL and credentials.
+            event("watchlist-tmdb request failed", warning=True)
         return {}
 
     results = data.get("results") or []
@@ -281,8 +286,8 @@ def _tmdb_release_dates_for_movie(tmdb_id: str, region: str = "US") -> dict:
     out["tmdb_physical_release"] = _pick_earliest_dt(grouped[5])
     out["tmdb_tv_release"] = _pick_earliest_dt(grouped[6])
 
-    rows_cache[tmdb_id] = dict(out)
-    ts_cache[tmdb_id] = now_ts
+    rows_cache[key] = dict(out)
+    ts_cache[key] = now_ts
     return out
 
 

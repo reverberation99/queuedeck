@@ -1,3 +1,4 @@
+from app.diagnostics import public_error
 import requests
 import secrets
 from flask import Blueprint, jsonify, request, render_template, redirect
@@ -225,7 +226,7 @@ def _test_sonarr(sonarr_url: str, api_key: str) -> dict:
         data = r.json()
         return _ok_result("sonarr", {"version": data.get("version")})
     except Exception as e:
-        return _fail_result("sonarr", str(e))
+        return _fail_result("sonarr", public_error(e))
 
 
 def _test_radarr(radarr_url: str, api_key: str) -> dict:
@@ -247,7 +248,7 @@ def _test_radarr(radarr_url: str, api_key: str) -> dict:
         data = r.json()
         return _ok_result("radarr", {"version": data.get("version")})
     except Exception as e:
-        return _fail_result("radarr", str(e))
+        return _fail_result("radarr", public_error(e))
 
 
 def _test_seerr(seerr_url: str, api_key: str) -> dict:
@@ -269,7 +270,7 @@ def _test_seerr(seerr_url: str, api_key: str) -> dict:
         data = r.json() or {}
         return _ok_result("seerr", {"version": data.get("version")})
     except Exception as e:
-        return _fail_result("seerr", str(e))
+        return _fail_result("seerr", public_error(e))
 
 
 def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
@@ -299,7 +300,7 @@ def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
 
         return _fail_result("jellyfin", f'user "{username}" not found')
     except Exception as e:
-        return _fail_result("jellyfin", str(e))
+        return _fail_result("jellyfin", public_error(e))
 
 
 def _jellyfin_get_user_id(base: str, api_key: str, username: str) -> str:
@@ -351,7 +352,7 @@ def _jellyfin_list_users(jellyfin_url: str, api_key: str) -> dict:
         out.sort(key=lambda x: x["name"].lower())
         return {"ok": True, "users": out}
     except Exception as e:
-        return {"ok": False, "error": str(e)[:300]}
+        return {"ok": False, "error": public_error(e)[:300]}
 
 
 def _jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -> dict:
@@ -388,7 +389,7 @@ def _jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -> dict
 
         return {"ok": True, "items": out}
     except Exception as e:
-        return {"ok": False, "error": str(e)[:300]}
+        return {"ok": False, "error": public_error(e)[:300]}
 
 
 def _admin_bootstrap_needed() -> bool:

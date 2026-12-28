@@ -1,10 +1,9 @@
-import os
+from app.diagnostics import public_error
 import ipaddress
 from datetime import datetime, timedelta, timezone
 
 import requests
-import time
-from flask import current_app,  Blueprint, jsonify, request, render_template, redirect
+from flask import Blueprint, jsonify, request, render_template, redirect
 
 from .utils.auth import login_required, current_user
 from .db import get_db
@@ -21,7 +20,6 @@ from .clients.sonarr import get_upcoming, get_calendar, get_series_slug_map, get
 from .clients.radarr import get_queue as get_radarr_queue
 
 # IMPORTANT: pull config from DB settings first, then ENV
-from .models_settings import get_setting
 
 bp = Blueprint("dashboard", __name__)
 
@@ -385,7 +383,7 @@ def api_jellyfin_active_sessions():
 
         return jsonify(ok=True, items=out[:limit])
     except Exception as e:
-        return jsonify(ok=False, error=str(e), items=[]), 500
+        return jsonify(ok=False, error=public_error(e), items=[]), 500
 
 
 
@@ -463,7 +461,7 @@ def api_jellyfin_continue_watching():
         )
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 # --------------------------------------------------
@@ -496,7 +494,6 @@ def api_jellyfin_nextup_split():
         raw_paths = _cfg("anime_paths", "ANIME_PATHS", "")
         anime_paths = [p.strip() for p in raw_paths.split(",") if p.strip()]
 
-        base = _cfg("jellyfin_url", "JELLYFIN_URL").rstrip("/")
 
         anime = []
         tv = []
@@ -554,7 +551,7 @@ def api_jellyfin_nextup_split():
         )
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 # --------------------------------------------------
@@ -564,7 +561,6 @@ def api_jellyfin_nextup_split():
 @bp.get("/api/jellyfin/series-remaining")
 @login_required
 def api_jellyfin_series_remaining():
-    start = time.time()
     try:
         limit = int(request.args.get("limit", "30"))
         limit = max(1, min(limit, 80))
@@ -624,7 +620,7 @@ def api_jellyfin_series_remaining():
         return jsonify(count=len(items), items=items)
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 
@@ -836,13 +832,12 @@ def api_jellyfin_latest_unwatched_tv():
         items = data.get("tv_items") or []
         return jsonify(items=items, count=len(items))
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 @bp.get("/api/jellyfin/latest-unwatched-split")
 @login_required
 def api_jellyfin_latest_unwatched_split():
-    start = time.time()
     try:
         tv_limit = int(request.args.get("tv_limit", "10"))
         anime_limit = int(request.args.get("anime_limit", "10"))
@@ -854,7 +849,7 @@ def api_jellyfin_latest_unwatched_split():
             anime_count=data.get("anime_count") or 0,
         )
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 
@@ -933,7 +928,7 @@ def sonarr_upcoming():
         return jsonify(count=len(cleaned), items=cleaned)
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 
@@ -1250,7 +1245,7 @@ def api_sonarr_queue_summary():
         return jsonify(count=len(items), items=items)
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 @bp.get("/api/radarr/queue-summary")
@@ -1311,7 +1306,7 @@ def api_radarr_queue_summary():
         return jsonify(count=len(items), items=items)
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 @bp.get("/api/sonarr/missing")
@@ -1328,7 +1323,7 @@ def api_sonarr_missing():
         return jsonify(count=len(items), items=items)
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 # --------------------------------------------------
@@ -1336,6 +1331,12 @@ def api_sonarr_missing():
 # --------------------------------------------------
 @bp.get("/healthz")
 def healthz():
+    from .db import get_db
+    try:
+        get_db().execute("SELECT id FROM users LIMIT 1").fetchone()
+        get_db().execute("SELECT key FROM app_settings LIMIT 1").fetchone()
+    except Exception:
+        return jsonify(ok=False), 503
     return jsonify(ok=True)
 
 
@@ -1353,4 +1354,4 @@ def api_jellyfin_latest_anime():
 
         return jsonify({"items": anime[:40]})
     except Exception as e:
-        return jsonify({"items": [], "error": str(e)})
+        return jsonify({"items": [], "error": public_error(e)})

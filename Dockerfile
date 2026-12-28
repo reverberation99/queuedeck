@@ -10,7 +10,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app /app/app
 
-RUN mkdir -p /data
+# Normalize restrictive checkout modes in the image, independently of the host.
+RUN mkdir -p /data && chmod 0755 /app && \
+    find /app/app -type d -exec chmod 0755 {} + && \
+    find /app/app -type f -exec chmod 0644 {} +
 
 EXPOSE 7071
 

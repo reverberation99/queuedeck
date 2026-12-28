@@ -1,8 +1,7 @@
-import os
+from app.diagnostics import public_error
 from flask import Blueprint, jsonify, request
 
 from .utils.auth import login_required, current_user
-from .db import get_db
 from .models_settings import get_user_setting_scoped
 
 from .clients.jellyfin import get_recent_unwatched_movies
@@ -63,7 +62,7 @@ def api_radarr_recent_unwatched():
         )
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500
 
 
 @bp.get("/api/radarr/upcoming-missing")
@@ -98,4 +97,4 @@ def api_radarr_upcoming_missing():
         return jsonify(count=len(cleaned), items=cleaned)
 
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500

@@ -1556,8 +1556,7 @@ noopener">Play</a>` : `<span class="btn primary" style="opacity:.55;cursor:defau
 
               // Invalidate any stale in-flight dashboard refresh and force a fresh one
               qdLoadAllGeneration++;
-              setTimeout(() => { try { loadAll(); } catch(_) {} }, 120);
-              setTimeout(() => { try { loadAll(); } catch(_) {} }, 1400);
+              schedulePlayedRefresh();
 
               return;
             }
@@ -1682,29 +1681,10 @@ window.addEventListener("scroll", () => {
 
     let qdLoadAllGeneration = 0;
 
-    async function qdTimedFetch(label, fn){
-      const t0 = performance.now();
-      try{
-        const out = await fn();
-        const ms = Math.round(performance.now() - t0);
-        console.log(`[qd-load] ${label}: ${ms}ms`);
-        return out;
-      }catch(e){
-        const ms = Math.round(performance.now() - t0);
-        console.warn(`[qd-load] ${label} FAILED after ${ms}ms`, e);
-        throw e;
-      }
-    }
-
-    function getJellyfinPlayBase(){
-      try{
-        const s = window.__qdSettings || {};
-        let base = String(s.jellyfin_play_base_url || "").trim();
-        if (!base) base = String(s.jellyfin_url || "").trim();
-        return base.replace(/\/+$/, "");
-      }catch(_){
-        return "";
-      }
+    let playedRefresh;
+    function schedulePlayedRefresh(){
+      clearTimeout(playedRefresh);
+      playedRefresh = setTimeout(loadAll, 750);
     }
 
     async function loadAll(){
@@ -1716,7 +1696,16 @@ window.addEventListener("scroll", () => {
 
           
           // ---- QD_LIMITS: pull carousel limits from settings ----
-          const cfg = await qdTimedFetch("settings", () => fetchJSON("/settings/api"));
+          const cfg = await fetchJSON("/settings/api");
+          const failed = new Set();
+          async function loadSection(label, fn){
+            try { return await fn(); }
+            catch(error){
+              failed.add(label.split("/")[0]);
+              console.warn("QueueDeck section unavailable", label);
+              return { items: [] };
+            }
+          }
 const L = {
             cw: Number(cfg.limit_continue_watching ?? 12),
             tv: Number(cfg.limit_nextup_tv ?? 60),
@@ -1762,47 +1751,47 @@ const [
           myRequests
         ] = await Promise.all([
           flags.hasJellyfin && flags.prefs.show_sec_cw
-            ? qdTimedFetch("jellyfin/continue-watching", () => fetchJSON(`/api/jellyfin/continue-watching?limit=${L.cw}`))
+            ? loadSection("jellyfin/continue-watching", () => fetchJSON(`/api/jellyfin/continue-watching?limit=${L.cw}`))
             : Promise.resolve({ items: [] }),
 
-          flags.hasJellyfin
-            ? qdTimedFetch("jellyfin/nextup/split", () => fetchJSON(`/api/jellyfin/nextup/split?limit=${Math.max(L.tv, L.an)}`))
+          flags.hasJellyfin && (flags.prefs.show_sec_nextup_tv || flags.hasAnime && flags.prefs.show_sec_nextup_anime)
+            ? loadSection("jellyfin/nextup/split", () => fetchJSON(`/api/jellyfin/nextup/split?limit=${Math.max(L.tv, L.an)}`))
             : Promise.resolve({ tv_items: [], anime_items: [] }),
 
-          flags.hasJellyfin
-            ? qdTimedFetch("jellyfin/series-remaining", () => fetchJSON(`/api/jellyfin/series-remaining?limit=${L.rem}`)).catch(e => { console.warn("series-remaining failed", e); return { items: [] }; })
+          flags.hasJellyfin && flags.prefs.show_sec_rem
+            ? loadSection("jellyfin/series-remaining", () => fetchJSON(`/api/jellyfin/series-remaining?limit=${L.rem}`))
             : Promise.resolve({ items: [] }),
 
-          flags.hasJellyfin
-            ? qdTimedFetch("jellyfin/latest-unwatched-split", () => fetchJSON(`/api/jellyfin/latest-unwatched-split?tv_limit=${L.ltv}&anime_limit=${L.lta}`)).catch(e => { console.warn("latest-unwatched failed", e); return { tv_items: [], anime_items: [] }; })
+          flags.hasJellyfin && (flags.prefs.show_sec_latest_tv || flags.hasAnime && flags.prefs.show_sec_latest_anime)
+            ? loadSection("jellyfin/latest-unwatched-split", () => fetchJSON(`/api/jellyfin/latest-unwatched-split?tv_limit=${L.ltv}&anime_limit=${L.lta}`))
             : Promise.resolve({ tv_items: [], anime_items: [] }),
 
-          flags.hasRadarr
-            ? qdTimedFetch("radarr/recent-unwatched", () => fetchJSON(`/api/radarr/recent-unwatched?limit=${L.rr}`))
+          flags.hasRadarr && flags.prefs.show_sec_radarr_recent
+            ? loadSection("radarr/recent-unwatched", () => fetchJSON(`/api/radarr/recent-unwatched?limit=${L.rr}`))
             : Promise.resolve({ items: [] }),
 
-          flags.hasRadarr
-            ? qdTimedFetch("radarr/upcoming-missing", () => fetchJSON(`/api/radarr/upcoming-missing?days=365&limit=120`))
+          flags.hasRadarr && flags.prefs.show_sec_radarr_missing
+            ? loadSection("radarr/upcoming-missing", () => fetchJSON(`/api/radarr/upcoming-missing?days=365&limit=120`))
             : Promise.resolve({ items: [] }),
 
-          flags.hasSonarr
-            ? qdTimedFetch("sonarr/upcoming", () => fetchJSON(`/api/sonarr/upcoming?days=14&limit=${L.su}`))
+          flags.hasSonarr && flags.prefs.show_sec_sonarr
+            ? loadSection("sonarr/upcoming", () => fetchJSON(`/api/sonarr/upcoming?days=14&limit=${L.su}`))
             : Promise.resolve({ items: [] }),
 
-          flags.hasSonarr
-            ? qdTimedFetch("sonarr/missing", () => fetchJSON(`/api/sonarr/missing?days=14&limit=${L.sm}`))
+          flags.hasSonarr && flags.prefs.show_sec_sonarr
+            ? loadSection("sonarr/missing", () => fetchJSON(`/api/sonarr/missing?days=14&limit=${L.sm}`))
             : Promise.resolve({ items: [] }),
 
-          (!hideDownloadActivity && flags.hasSonarr)
-            ? qdTimedFetch("sonarr/queue-summary", () => fetchJSON(`/api/sonarr/queue-summary?page_size=${L.dl}`)).catch(() => ({ items: [] }))
+          (!hideDownloadActivity && flags.hasSonarr) && flags.prefs.show_sec_downloads
+            ? loadSection("sonarr/queue-summary", () => fetchJSON(`/api/sonarr/queue-summary?page_size=${L.dl}`))
             : Promise.resolve({ items: [] }),
 
-          (!hideDownloadActivity && flags.hasRadarr)
-            ? qdTimedFetch("radarr/queue-summary", () => fetchJSON(`/api/radarr/queue-summary?page_size=${L.dl}`)).catch(() => ({ items: [] }))
+          (!hideDownloadActivity && flags.hasRadarr) && flags.prefs.show_sec_downloads
+            ? loadSection("radarr/queue-summary", () => fetchJSON(`/api/radarr/queue-summary?page_size=${L.dl}`))
             : Promise.resolve({ items: [] }),
 
-          flags.hasSeerr
-            ? qdTimedFetch("seerr/my-requests", () => fetchJSON(`/api/seerr/my-requests?take=${L.sr}`)).catch(() => ({ items: [] }))
+          flags.hasSeerr && flags.prefs.show_sec_my_requests
+            ? loadSection("seerr/my-requests", () => fetchJSON(`/api/seerr/my-requests?take=${L.sr}`))
             : Promise.resolve({ items: [] }),
         ]);
         if (qdGen !== qdLoadAllGeneration) return;
@@ -1896,7 +1885,6 @@ const nREM = renderCards("sec-rem", remItems, "rem");
         const nLTA = flags.hasAnime ? renderCards("sec-latest-anime", ltaItems, "rem") : 0;
         const nRR = renderCards("sec-radarr-recent", rrItems, "radarr_recent");
         const nRM = renderCards("sec-radarr-missing", combinedRadarrItems, "radarr_missing");
-        console.log("QD reqItems", reqItems);
         const nREQ = renderMyRequests(reqItems);
 
         setCount("#chip-cw", nCW);
@@ -1912,11 +1900,11 @@ setCount("#chip-rem", nREM);
 
         if (qdGen !== qdLoadAllGeneration) return;
         
-        setStatus(true, "All systems go");
+        setStatus(!failed.size, failed.size ? "Unavailable · " + [...failed].join(", ") : "All systems go");
         document.dispatchEvent(new Event("deck:loaded"));
       } catch (e){
         
-        console.error(e);
+        if (qdGen !== qdLoadAllGeneration) return;
         setStatus(false, "Session expired / API error");
         showError("sec-cw", `${escapeHTML(e.message)} <br><br>If you were logged out, refresh and log back in.`);
       }
@@ -2005,32 +1993,6 @@ setCount("#chip-rem", nREM);
       // ----------------------------------------------------------------------
 
   
-
-// ---- QD: Legend popover ----
-function wireLegend(){
-  const btn = document.getElementById("legendBtn");
-  const pop = document.getElementById("legendPop");
-  if (!btn || !pop) return;
-
-  function close(){
-    pop.classList.remove("open");
-    pop.setAttribute("aria-hidden","true");
-  }
-  function open(){
-    pop.classList.add("open");
-    pop.setAttribute("aria-hidden","false");
-  }
-
-  btn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    pop.classList.contains("open") ? close() : open();
-  });
-
-  document.addEventListener("click", close);
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-}
-
 
 // ---- QD: right-click opens the same menu ----
 function showMenuAtPoint(menuEl, x, y){

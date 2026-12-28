@@ -1,4 +1,5 @@
 from __future__ import annotations
+from app.diagnostics import event
 
 import html
 import re
@@ -294,11 +295,11 @@ def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: s
 
     rss_url = str(rss_url or "").strip()
     if not rss_url:
-        print("[letterboxd] no RSS URL configured", flush=True)
+        event("letterboxd")
         return []
 
     if not _is_safe_letterboxd_rss_url(rss_url):
-        print(f"[letterboxd] rejected unsafe RSS URL: {rss_url}", flush=True)
+        event("letterboxd")
         return []
 
     import time
@@ -332,13 +333,13 @@ def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: s
                 "ts": time.time(),
                 "text": raw_text,
             }
-        except Exception as e:
-            print(f"[letterboxd] feed fetch failed: {e}", flush=True)
+        except Exception:
+            event("letterboxd request failed", warning=True)
 
             if cached and cached.get("text"):
                 try:
                     root = ET.fromstring(str(cached.get("text") or ""))
-                    print("[letterboxd] using stale cached feed after fetch failure", flush=True)
+                    event("letterboxd")
                 except Exception:
                     return []
             else:
@@ -346,11 +347,11 @@ def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: s
 
     channel = root.find("channel")
     if channel is None:
-        print("[letterboxd] no channel in RSS", flush=True)
+        event("letterboxd")
         return []
 
     items = channel.findall("item") or []
-    print(f"[letterboxd] feed_items={len(items)} rss_url={rss_url}", flush=True)
+    event("letterboxd")
 
     per_page = 20
     start = (page - 1) * per_page
@@ -363,17 +364,16 @@ def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: s
     total = max(len(window), 1)
 
     for idx, item in enumerate(window, start=1):
-        raw_title = item.findtext("title", default="").strip()
         candidates = _candidate_titles(item)
 
-        print(f"[letterboxd] raw_title={raw_title!r} candidates={candidates!r}", flush=True)
+        event("letterboxd")
 
         hit = None
         for title, year in candidates[:5]:
             try:
                 hit = _search_tmdb_movie(title=title, year=year, source_label=source_label)
-            except Exception as e:
-                print(f"[letterboxd] tmdb search failed for {title!r}: {e}", flush=True)
+            except Exception:
+                event("letterboxd request failed", warning=True)
                 hit = None
 
             if hit:
@@ -396,7 +396,7 @@ def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: s
 
         out.append(hit)
 
-    print(f"[letterboxd] returned_items={len(out)}", flush=True)
+    event("letterboxd")
     return out
 
 

@@ -1,3 +1,4 @@
+from app.diagnostics import public_error
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -700,4 +701,4 @@ def stats_overview():
             },
         )
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        return jsonify(error=public_error(e)), 500

@@ -101,7 +101,6 @@ def fetch_trakt_trending(media: str, client_id: str, limit: int = 40, page: int 
     return out
 
 def fetch_trakt_popular(media: str, client_id: str, limit: int = 40, page: int = 1) -> list[dict]:
-    import requests
 
     media = (media or "all").strip().lower()
     limit = max(1, min(int(limit or 40), 100))

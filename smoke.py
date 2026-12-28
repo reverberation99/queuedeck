@@ -2,7 +2,7 @@
 import os,tempfile,threading,logging,shutil,secrets
 from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 logging.getLogger('werkzeug').setLevel(logging.ERROR)
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  os.environ.update(DB_PATH=tmp+'/test.sqlite',SECRET_KEY=secrets.token_hex())
@@ -14,6 +14,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  p=browser.new_page(viewport=dict(width=390,height=844),has_touch=True)
  p.set_default_timeout(3500)
  errors=[]
+ observed=[]
+ def check_response(r):
+  path=urlsplit(r.url).path
+  if r.status>=500 and (path,r.status)!=('/api/jellyfin/nextup/split',503):
+   errors.append((path,r.status))
+ p.on("response",check_response)
  p.on("response",lambda r: print(r.status,r.url) if r.status>=400 else None)
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.on('console',lambda m:print(m.text[:130]) if m.type=='error' else None)
@@ -33,7 +39,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  items=[dict(title='Series '+str(i),poster_url='/static/icons/icon-512.png',item_id=str(i),id=i,status='Pending',type='tv',progress_percent=27) for i in range(1,10)]
  def mock(route):
   path=urlsplit(route.request.url).path
-  if path=='/settings/api':data=dict.fromkeys(['jellyfin_url','jellyfin_configured_key','jellyfin_user','seerr_url','seerr_configured_key'],'test')
+  observed.append(path)
+  if path=='/api/jellyfin/nextup/split':
+   return route.fulfill(status=503,json={'ok':False})
+  if path=='/settings/api':data=dict(show_sec_rem='0') | dict.fromkeys(['jellyfin_url','jellyfin_configured_key','jellyfin_user','seerr_url','seerr_configured_key'],'test')
   elif path in ['/api/jellyfin/continue-watching','/api/seerr/my-requests']:data=dict(items=items)
   elif path=='/api/seerr/search':data=dict(results=[dict(title='Series 1',media_type='tv',year=2026,tmdb_id=10)])
   elif path=='/api/discover/items':data=dict(ok=True,items=[dict(i,media_type='tv',tmdb_id=i['id']) for i in items])
@@ -88,9 +97,43 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
   print('Discover',mode,p.locator('.discoverItem').first.bounding_box())
   if os.getenv('QD_SCREEN'):p.screenshot(path=os.getenv('QD_SCREEN')+mode+'.png')
+ # Exercise real Load More clicks with overlaps, an empty filtered page and overflow.
+ def pages(route):
+  query=parse_qs(urlsplit(route.request.url).query)
+  page=int(query['page'][0])
+  hidden=query.get('hide_owned_requested')==['1']
+  ids={1:range(1,35),2:range(30,38),3:[],4:range(38,62),5:range(62,73)}.get(page,[])
+  if hidden: ids=[n+100 for n in ids]
+  route.fulfill(json=dict(ok=True,items=[dict(title='Test '+str(n),tmdb_id=n,media_type='movie',year=2025) for n in ids],source_exhausted=page>5))
+ def library(route):
+  rows=route.request.post_data_json['items']
+  route.fulfill(json=dict(ok=True,items={x['key']:dict(in_library=str(x.get('tmdb_id'))=='101') for x in rows}))
+ p.route('**/api/discover/items?*',pages)
+ p.route('**/api/discover/library-state',library)
+ p.evaluate("localStorage.setItem('qd_hide_owned_requested','0')")
+ p.reload()
+ def check_count(n):
+  p.wait_for_function("n => document.querySelectorAll('#discoverGrid [data-discover-key]').length===n",arg=n,timeout=8000)
+  ids=p.locator('#discoverGrid [data-discover-key]').evaluate_all("cs=>cs.map(c=>Number(c.dataset.tmdbId))")
+  assert len(set(ids))==n
+  return set(ids)
+ check_count(24)
+ p.click('#discoverLoadMoreBtn')
+ check_count(48)
+ p.click('#discoverLoadMoreBtn')
+ assert check_count(72)==set(range(1,73))
+ p.locator('#hideOwnedRequestedToggle').evaluate('el=>{el.checked=true;el.dispatchEvent(new Event("change"))}')
+ assert min(check_count(24))>=102
+ p.click('#discoverLoadMoreBtn')
+ check_count(48)
+ p.click('#discoverLoadMoreBtn')
+ assert check_count(71)==set(range(102,173))
+ print('Discover Load More passed both modes, overflow, deduplication and final partial batch')
  p.fill('#findTitle','Ser')
  p.click('#hits button')
  p.wait_for_selector('#qdSeerrSearchModal')
+ assert '/api/jellyfin/nextup/split' in observed
+ assert '/api/jellyfin/series-remaining' not in observed
  print('errors',errors)
  assert not errors
  browser.close()

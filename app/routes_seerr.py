@@ -1,9 +1,9 @@
+from app.diagnostics import event, public_error
 import requests
 from urllib.parse import quote_plus
 from datetime import datetime, timedelta, timezone
 from flask import Blueprint, jsonify, request
 
-from .db import get_db
 from .models_settings import get_user_setting_scoped
 from .utils.auth import login_required, current_user
 
@@ -26,11 +26,7 @@ def _user_setting(key: str) -> str:
 
 
 def _seerr_debug(label: str, **vals):
-    try:
-        bits = " ".join(f"{k}={vals[k]!r}" for k in vals)
-        print(f"[seerr-debug] {label} {bits}", flush=True)
-    except Exception:
-        pass
+    event("seerr-debug")
 
 
 def _seerr_base() -> str:
@@ -229,7 +225,7 @@ def api_seerr_users():
             })
         return jsonify(ok=True, configured=True, users=users)
     except Exception as e:
-        return jsonify(ok=False, configured=True, error=str(e), users=[]), 502
+        return jsonify(ok=False, configured=True, error=public_error(e), users=[]), 502
 
 
 @bp.get("/api/seerr/search")
@@ -289,7 +285,7 @@ def api_seerr_search():
         return jsonify(
             ok=False,
             configured=True,
-            error=str(e),
+            error=public_error(e),
             count=0,
             results=[],
         ), 502
@@ -359,7 +355,7 @@ def api_seerr_pending_requests():
 
         return jsonify(ok=True, configured=True, admin=True, requests=out)
     except Exception as e:
-        return jsonify(ok=False, error=str(e), requests=[]), 502
+        return jsonify(ok=False, error=public_error(e), requests=[]), 502
 
 
 @bp.post("/api/seerr/request/<int:req_id>/approve")
@@ -383,7 +379,7 @@ def api_seerr_approve_request(req_id: int):
         r.raise_for_status()
         return jsonify(ok=True, approved=True)
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 502
+        return jsonify(ok=False, error=public_error(e)), 502
 
 
 @bp.post("/api/seerr/request/<int:req_id>/decline")
@@ -407,7 +403,7 @@ def api_seerr_decline_request(req_id: int):
         r.raise_for_status()
         return jsonify(ok=True, declined=True)
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 502
+        return jsonify(ok=False, error=public_error(e)), 502
 
 
 @bp.get("/api/seerr/my-requests")
@@ -594,7 +590,7 @@ def api_seerr_my_requests():
         return jsonify(ok=True, configured=True, items=out)
 
     except Exception as e:
-        return jsonify(ok=False, configured=True, error=str(e), items=[]), 502
+        return jsonify(ok=False, configured=True, error=public_error(e), items=[]), 502
 
 
 @bp.post("/api/seerr/request")
@@ -770,24 +766,7 @@ def api_seerr_request():
         )
 
         if r.status_code >= 400:
-            body = r.text[:1200]
-            try:
-                j = r.json() or {}
-                return jsonify(
-                    ok=False,
-                    configured=True,
-                    error=j.get("message") or j.get("error") or f"HTTP {r.status_code}",
-                    body=body,
-                    payload=payload,
-                ), 502
-            except Exception:
-                return jsonify(
-                    ok=False,
-                    configured=True,
-                    error=f"HTTP {r.status_code}",
-                    body=body,
-                    payload=payload,
-                ), 502
+            return jsonify(ok=False, configured=True, error=f"Seerr returned HTTP {r.status_code}"), 502
 
         out = r.json() or {}
 
@@ -802,7 +781,7 @@ def api_seerr_request():
         return jsonify(
             ok=False,
             configured=True,
-            error=str(e),
+            error=public_error(e),
             payload=payload,
         ), 502
 
@@ -1086,6 +1065,8 @@ def api_seerr_watchlist():
 
     try:
         want_user_id = str(_user_setting("seerr_user_id") or "").strip()
+        if not want_user_id:
+            return jsonify(ok=True, configured=False, tv=[], movies=[])
         seerr_base = str(_seerr_base() or "").strip().rstrip("/")
 
         radarr_by_tmdb, radarr_url_by_tmdb = _radarr_movie_index()
@@ -1106,32 +1087,10 @@ def api_seerr_watchlist():
                 or ""
             ).strip()
 
-            if want_user_id:
-                if req_user_id and req_user_id == want_user_id:
-                    filtered_rows.append(req)
-            else:
+            if req_user_id == want_user_id:
                 filtered_rows.append(req)
 
-        # Fallback: if strict user filtering produced nothing, show all rows
-        # so the watchlist stays usable while we refine Seerr user matching.
-        source_rows = filtered_rows if filtered_rows else rows
-
-        try:
-            print(
-                f"[watchlist-debug] seerr_user_id={want_user_id!r} total_rows={len(rows)} filtered_rows={len(filtered_rows)} using_rows={len(source_rows)}",
-                flush=True
-            )
-            if rows:
-                sample = rows[0] or {}
-                rb = sample.get("requestedBy") or {}
-                print(
-                    f"[watchlist-debug] sample_request id={sample.get('id')!r} type={sample.get('type')!r} requestedBy.id={rb.get('id')!r} requestedBy.userId={rb.get('userId')!r} requestedById={sample.get('requestedById')!r}",
-                    flush=True
-                )
-        except Exception:
-            pass
-
-        for req in source_rows:
+        for req in filtered_rows:
             media = req.get("media") or {}
             media_type = str(
                 req.get("type")
@@ -1254,5 +1213,5 @@ def api_seerr_watchlist():
             movies=movies,
         )
     except Exception as e:
-        return jsonify(ok=False, configured=True, error=str(e), tv=[], movies=[]), 502
+        return jsonify(ok=False, configured=True, error=public_error(e), tv=[], movies=[]), 502
 

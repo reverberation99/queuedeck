@@ -1,7 +1,6 @@
+from app.diagnostics import public_error
 import requests
 import os
-import shutil
-import time
 import json
 import socket
 from flask import Blueprint, render_template, request, redirect, flash, jsonify
@@ -48,7 +47,7 @@ def _admin_jellyfin_list_users(jellyfin_url: str, api_key: str) -> dict:
         out.sort(key=lambda x: x["name"].lower())
         return {"ok": True, "users": out}
     except Exception as e:
-        return {"ok": False, "error": str(e)[:300]}
+        return {"ok": False, "error": public_error(e)[:300]}
 
 
 def _admin_jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -> dict:
@@ -111,7 +110,7 @@ def _admin_jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -
         out.sort(key=lambda x: x["name"].lower())
         return {"ok": True, "views": out}
     except Exception as e:
-        return {"ok": False, "error": str(e)[:300]}
+        return {"ok": False, "error": public_error(e)[:300]}
 
 
 def _admin_seerr_list_users(seerr_url: str, api_key: str) -> dict:
@@ -199,7 +198,7 @@ def _admin_seerr_list_users(seerr_url: str, api_key: str) -> dict:
 
         return {"ok": True, "users": out}
     except Exception as e:
-        return {"ok": False, "error": str(e)[:500]}
+        return {"ok": False, "error": public_error(e)[:500]}
 
 
 
@@ -233,7 +232,7 @@ def _test_sonarr(sonarr_url: str, api_key: str) -> dict:
         data = r.json() or {}
         return _ok_result("sonarr", {"version": data.get("version")})
     except Exception as e:
-        return _fail_result("sonarr", str(e))
+        return _fail_result("sonarr", public_error(e))
 
 
 def _test_radarr(radarr_url: str, api_key: str) -> dict:
@@ -254,7 +253,7 @@ def _test_radarr(radarr_url: str, api_key: str) -> dict:
         data = r.json() or {}
         return _ok_result("radarr", {"version": data.get("version")})
     except Exception as e:
-        return _fail_result("radarr", str(e))
+        return _fail_result("radarr", public_error(e))
 
 
 def _test_seerr(seerr_url: str, api_key: str) -> dict:
@@ -275,7 +274,7 @@ def _test_seerr(seerr_url: str, api_key: str) -> dict:
         data = r.json() or {}
         return _ok_result("seerr", {"version": data.get("version")})
     except Exception as e:
-        return _fail_result("seerr", str(e))
+        return _fail_result("seerr", public_error(e))
 
 
 def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
@@ -303,7 +302,7 @@ def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
 
         return _fail_result("jellyfin", f'user "{username}" not found')
     except Exception as e:
-        return _fail_result("jellyfin", str(e))
+        return _fail_result("jellyfin", public_error(e))
 
 
 
@@ -531,11 +530,8 @@ def api_admin_system_usage():
     try:
         sock_path = "/var/run/docker.sock"
         if not os.path.exists(sock_path):
-            return jsonify(
-                ok=False,
-                error="docker_socket_not_mounted",
-                hint='Add /var/run/docker.sock:/var/run/docker.sock:ro to the queuedeck-dev service volumes in docker-compose.yml, then restart the container.'
-            ), 500
+            from .local_usage import local_usage
+            return jsonify(local_usage())
 
         def _docker_get(path: str) -> dict:
             req = (
@@ -678,4 +674,4 @@ def api_admin_system_usage():
             health_status=health_status,
         )
     except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+        return jsonify(ok=False, error=public_error(e)), 500

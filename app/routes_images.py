@@ -45,8 +45,8 @@ def _cfg_user_first(user_key: str, key_db: str, key_env: str, default: str = "")
     return _cfg(key_db, key_env, default)
 
 
-def _proxy_image(url: str, headers: dict | None = None) -> Response:
-    r = requests.get(url, headers=headers or {}, timeout=25)
+def _proxy_image(url: str, headers: dict | None = None, *, timeout=25) -> Response:
+    r = requests.get(url, headers=headers or {}, timeout=timeout)
     r.raise_for_status()
     ct = r.headers.get("Content-Type", "image/jpeg")
     resp = Response(r.content, status=200, content_type=ct)
@@ -68,7 +68,14 @@ def tmdb_image(img_path: str):
 
     # Keep this fixed to posters/backdrops hosted by TMDB CDN.
     url = f"https://image.tmdb.org/t/p/w500/{clean}"
-    return _proxy_image(url)
+    try:
+        return _proxy_image(url, timeout=(4, 8))
+    except requests.RequestException as exc:
+        status = getattr(exc.response, "status_code", None)
+        if status == 404:
+            return Response(status=404)
+        # Allow the client to fall back and retry later without holding a worker.
+        return Response(status=503, headers={"Retry-After": "30"})
 
 
 # ---------------------------

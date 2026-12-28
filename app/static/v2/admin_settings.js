@@ -84,15 +84,15 @@
           const appSize = Number(j.app_size || 0);
           const dataSize = Number(j.data_size || 0);
 
-          cpuText.textContent = `${cpu.toFixed(2)}%`;
-          memText.textContent = `${formatAdminBytes(memUsed)} / ${formatAdminBytes(memLimit)} (${memPct.toFixed(2)}%)`;
+          cpuText.textContent = j.cpu_percent == null ? "--" : `${cpu.toFixed(2)}%`;
+          memText.textContent = j.mem_used == null ? "--" : !memLimit ? formatAdminBytes(memUsed) : `${formatAdminBytes(memUsed)} / ${formatAdminBytes(memLimit)} (${memPct.toFixed(2)}%)`;
 
           const storageParts = [];
-          storageParts.push(`RW ${formatAdminBytes(sizeRw)}`);
+          if (j.size_rw != null) storageParts.push(`RW ${formatAdminBytes(sizeRw)}`);
           if (sizeRootFs > 0) storageParts.push(`RootFS ${formatAdminBytes(sizeRootFs)}`);
           if (appSize > 0) storageParts.push(`/app ${formatAdminBytes(appSize)}`);
           if (dataSize > 0) storageParts.push(`/data ${formatAdminBytes(dataSize)}`);
-          diskText.textContent = storageParts.join(" • ");
+          diskText.textContent = storageParts.join(" • ") || "--";
 
           cpuBar.style.width = `${Math.max(0, Math.min(100, cpu))}%`;
           memBar.style.width = `${Math.max(0, Math.min(100, memPct))}%`;

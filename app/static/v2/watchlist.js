@@ -357,19 +357,6 @@
       return html;
     }
 
-    function feedbackRecommendHTML(item){
-      const fb = getFeedbackForItem(item);
-      return `
-        <button
-          class="miniBtn"
-          type="button"
-          data-feedback-action="recommend"
-          data-media-kind="${escapeHTML(item.media_kind || "")}"
-          data-media-key="${escapeHTML(item.media_key || "")}"
-          style="${fb.recommended ? "border-color:rgba(34,197,94,.42);background:rgba(34,197,94,.14);" : ""}"
-        >${fb.recommended ? "Recommended" : "Recommend"}</button>
-      `;
-    }
 
     async function saveFeedbackForItem(item, patch = {}){
       const key = feedbackCacheKey(item.media_kind, item.media_key);
@@ -1009,51 +996,6 @@ function renderLists(){
       }
     }
 
-    function communityRatingsSectionHTML(){
-      const items = Array.isArray(state.communityRatings) ? state.communityRatings.filter(itemMatchesQuery) : [];
-      if (!items.length){
-        return "";
-      }
-
-      const row = (item) => {
-        const poster = rowPosterHTML(item.poster_url, item.title);
-        const avg = Number(item.avg_rating || 0).toFixed(1);
-        const count = Number(item.rating_count || 0);
-        const breakdownText = (Array.isArray(item.ratings) ? item.ratings : [])
-          .map(r => `${r.user} — ${"★".repeat(Number(r.rating || 0))}`)
-          .join(" | ");
-
-        const breakdownHtml = (Array.isArray(item.ratings) ? item.ratings : []).map(r => `
-          <span class="communityRatingChip">${escapeHTML(r.user || "")} — ${escapeHTML("★".repeat(Number(r.rating || 0)))}</span>
-        `).join("");
-
-        return `
-          <div class="row">
-            ${poster}
-            <div class="rowMain">
-              <div class="rowTitle">${escapeHTML(item.title || "Untitled")}</div>
-              <div class="rowSub">
-                <span class="communityRatingBadge" title="${escapeHTML(breakdownText)}">★ ${escapeHTML(avg)} · ${escapeHTML(String(count))} ratings</span>
-              </div>
-              <div class="rowBadges">
-                ${item.media_kind === "series" ? badgeHTML("Series", "tv") : badgeHTML("Movie", "movie")}
-                ${badgeHTML("Community", "pending")}
-              </div>
-              <div class="communityRatingBreakdown">
-                ${breakdownHtml}
-              </div>
-            </div>
-          </div>
-        `;
-      };
-
-      return `
-        <section class="calendarGroup">
-          <h3 class="calendarHeading">Community Ratings (${items.length})</h3>
-          ${items.map(row).join("")}
-        </section>
-      `;
-    }
 
     
 function ensureRecommendedControls(){

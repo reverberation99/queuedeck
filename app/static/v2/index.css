@@ -1347,42 +1347,6 @@ border-radius:10px;
 }
 
 
-/* --- QD: Legend popover --- */
-.pill.legendBtn{
-  display:flex; align-items:center; gap:10px;
-  cursor:pointer;
-  border:1px solid rgba(255,255,255,.10);
-  background: rgba(255,255,255,.06);
-}
-.pill.legendBtn:hover{ background: rgba(255,255,255,.08); }
-
-.legendDot{
-  width:10px; height:10px; border-radius:999px;
-  background: radial-gradient(circle at 30% 30%, rgba(168,85,247,.95), rgba(102,163,255,.45));
-  box-shadow: 0 0 18px rgba(168,85,247,.28);
-}
-
-.legendPop{
-  position:absolute;
-  top: 62px;
-  right: 220px;
-  width: 280px;
-  padding: 12px 12px;
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,.12);
-  background: rgba(10,12,16,.92);
-  box-shadow: 0 24px 70px rgba(0,0,0,.55);
-  backdrop-filter: blur(10px);
-  display:none;
-  z-index: 9998;
-}
-.legendPop.open{ display:block; }
-.legendPop .t{ font-weight: 900; margin-bottom: 8px; letter-spacing:.2px; }
-.legendPop .b{ color: rgba(255,255,255,.78); font-size: 13px; line-height: 1.35; }
-.legendPop .row{ display:flex; gap:10px; align-items:center; padding: 6px 0; }
-.legendPop .k{ width: 26px; text-align:center; opacity:.95; }
-
-
 /* --- QD: Just-aired glow pulse --- */
 @keyframes qdGlowPulse {
   0%   { box-shadow: 0 0 0 1px rgba(170,110,255,.14), 0 18px 55px rgba(0,0,0,.35), 0 0 22px rgba(170,110,255,.18); }
@@ -1392,7 +1356,6 @@ border-radius:10px;
 .card.justAired{ animation: qdGlowPulse 2.8s ease-in-out infinite; }
 
 
-    .actions .legendBtn,
     .actions .statusPill{
       display:inline-flex;
       align-items:center;
