@@ -5,7 +5,35 @@ A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next
 [Docker Hub](https://hub.docker.com/r/reverberation99/queuedeck) · [Stable branch](https://github.com/reverberation99/queuedeck/tree/main) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/reverberation99/queuedeck/issues)
 
 > [!IMPORTANT]
-> **QueueDeck 2.0.0** · Use `reverberation99/queuedeck:2.0.0` for a pinned installation. The `latest` tag follows stable releases and `dev` tracks development builds.
+> **QueueDeck 2.1 release candidate** · The quick start below installs stable 2.0.0. For testing after publication, use `reverberation99/queuedeck:2.1.0-rc.1` with a separate data directory. Existing users will need to sign in again after upgrading.
+
+## New in 2.1
+
+**Rewind** turns your Jellyfin playback history into a personal year in review. Browse your most played shows, movies, anime, music and live TV channels. Find your busiest month and biggest binge day, then see your year on one card. Only categories with activity appear.
+
+<table>
+<tr><th>Movie rankings</th><th>Year in review</th></tr>
+<tr>
+<td width="74%" valign="top"><a href="screenshots/rewind-movies.png"><img src="screenshots/rewind-movies.png" width="100%" alt="Rewind ranks five movies by playback time"></a></td>
+<td width="26%" valign="top"><a href="screenshots/rewind-mobile.png"><img src="screenshots/rewind-mobile.png" width="100%" alt="Mobile recap with active days, favorite titles and category totals"></a></td>
+</tr>
+</table>
+
+*Screenshots use fictional viewing history.*
+
+**Latest Unwatched** looks beyond the first 500 unplayed episodes for distinct shows you haven’t started. Adjust the TV and anime limits independently in Preferences. Anime defaults to 10 shows. Hidden or snoozed shows, library size and request timeouts can reduce the count.
+
+### Enable Rewind
+
+Rewind is optional and off by default. It needs the Jellyfin **Playback Reporting** plugin and history recorded by that plugin. QueueDeck reads reports through Jellyfin’s API. No database mount or Jellystat installation is required.
+
+1. In **Admin Settings → User Management**, assign the admin and each viewer their own Jellyfin username on the same server URL. Check the mapping carefully because it determines whose history appears. Set **Anime Path(s)** for separate anime rankings.
+2. Go to **Admin Settings → Rewind** and select **Test connection**. The enabling admin’s Jellyfin connection must have permission to query Playback Reporting.
+3. Choose the December start and January end dates, then select **Enable and save**. Use **View my Rewind** to preview your own recap.
+
+The default window runs from December 15 through January 31, inclusive, in UTC. January shows the previous year. Admins can preview their own Rewind year-round. Opening or dismissing the mobile banner hides it in that browser for that viewer and year. The sidebar link remains available during the window.
+
+Rewind counts sessions from one second through six hours by their recorded start date. Longer sessions, including long live TV streams, are excluded. Rankings combine matching titles and include resumed playback. Binge days count distinct episodes with at least one five-minute session that day. Results may take ten minutes to refresh.
 
 ## Screenshots
 
@@ -45,7 +73,7 @@ A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next
 
 </details>
 
-## What's new in 2.0
+## Dashboard features
 
 The dashboard puts your own viewing queue first. On a phone, swipe through poster rows or switch to a list. On a larger screen, adjust the poster size, switch to a grid, or collapse the sidebar to make room.
 

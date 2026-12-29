@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.1.0-rc.1
+
+### Rewind
+
+- Admins can enable personal year-end recaps with Jellyfin Playback Reporting. Each viewer sees their assigned account’s playback history.
+- Browse top titles, biggest binge day, busiest month and category totals. Empty categories stay hidden. A seasonal sidebar link and dismissible mobile banner open the recap.
+
+### Dashboard and accounts
+
+- Latest Unwatched now looks past the first 500 episodes to fill TV and anime rows. Mobile uses the same anime selection as desktop.
+- Prism replaces the previous icon. Mobile search ignores stale responses and displays provider text safely.
+- QueueDeck checks account status, roles and password changes on signed-in requests. Existing users should expect to sign in again once.
+
+### Testing the candidate
+
+Back up SQLite and your signing key. Use a separate copy of your data for testing. Keep the stable instance and its data separate. Rewind starts disabled on new installations.
+
 ## 2.0.0
 
 QueueDeck 2.0 brings a responsive dashboard, a collapsible sidebar and separate admin activity pages to Jellyfin, Sonarr, Radarr and Seerr users.
