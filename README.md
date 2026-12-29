@@ -5,7 +5,7 @@ A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next
 [Docker Hub](https://hub.docker.com/r/reverberation99/queuedeck) · [Stable branch](https://github.com/reverberation99/queuedeck/tree/main) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/reverberation99/queuedeck/issues)
 
 > [!IMPORTANT]
-> This README covers **QueueDeck 2.0 RC8** on the `dev` branch. Use `reverberation99/queuedeck:2.0.0-rc.8` to try this version. The `dev` tag moves with development builds. The `latest` tag follows stable releases.
+> **QueueDeck 2.0.0** · Use `reverberation99/queuedeck:2.0.0` for a pinned installation. The `latest` tag follows stable releases and `dev` tracks development builds.
 
 ## Screenshots
 
@@ -68,12 +68,12 @@ The badges disappear when their counts reach zero. The pages stay available. If 
 
 ## Quick start with Docker Compose
 
-For a **fresh install** on Linux, use Docker Compose v2, OpenSSL and an unused port 7071. The example starts a separate installation on localhost. If you already run QueueDeck, see [Upgrading](#upgrading) first.
+For a **fresh install** on Linux AMD64, use Docker Compose v2, OpenSSL and an unused port 7071. The example starts a separate installation on localhost. If you already run QueueDeck, see [Upgrading](#upgrading) first.
 
 The repository's `compose.yaml` expects an existing development volume. Create a separate directory for this example.
 
 ```bash
-mkdir queuedeck-rc8 && cd queuedeck-rc8
+mkdir queuedeck-install && cd queuedeck-install
 ```
 
 In that new directory, create a private data directory and a persistent session signing key. Run this step once.
@@ -83,12 +83,12 @@ sudo install -d -m 700 -o 10001 -g 10001 data
 (umask 077 && set -C && key=$(openssl rand -hex 32) && printf 'SECRET_KEY=%s\n' "$key" > .env)
 ```
 
-Save the following as `compose.yaml` in the same directory.
+Save the following as `compose.yaml` in that directory or copy [compose.production.yaml](compose.production.yaml) there as `compose.yaml`. Keep it separate from the development checkout.
 
 ```yaml
 services:
   queuedeck:
-    image: reverberation99/queuedeck:2.0.0-rc.8
+    image: reverberation99/queuedeck:2.0.0
     user: "10001:10001"
     restart: unless-stopped
     cap_drop: [ALL]
@@ -162,6 +162,12 @@ Once HTTPS works, set `SESSION_COOKIE_SECURE` to `"1"` in Compose, run `docker c
 If the proxy runs elsewhere, the example's loopback port will be unreachable. Use a private address accessible to the proxy and restrict access to that port. Keep signing keys, API credentials, databases and backups out of Git.
 
 ## Upgrading
+
+The sample Compose file is for a new installation. Keep your working Compose project, port, signing key and data mount when upgrading. For an existing 2.0 release candidate, change only the image reference. Replacing the container briefly interrupts access.
+
+The sample sets `user: "10001:10001"`. The image itself has no default non-root user. Pulling a new tag alone does not change ownership or apply the example's security settings. If moving from a root-run 1.x installation, test permissions on a private copy of your data first. Remove any obsolete Docker socket mount.
+
+With `SESSION_COOKIE_SECURE=1`, sign in over HTTPS. Direct HTTP on a LAN address may return you to the login page. Personal RSS tokens are independent of the login cookie. Preserve the feed path and token when changing the base address for the same installation.
 
 1. Record the running image and the host directory or volume mounted at `/data`. Keep your current Compose configuration and signing key.
 2. Make a consistent SQLite backup using the SQLite backup API, or stop QueueDeck before copying the whole data directory. Verify the backup before proceeding.

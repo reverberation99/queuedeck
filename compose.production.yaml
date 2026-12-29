@@ -1,21 +1,16 @@
-name: queuedeck2beta
 services:
-  web:
-    image: ${QD_IMAGE:?Set QD_IMAGE to the verified versioned image}
+  queuedeck:
+    image: reverberation99/queuedeck:2.0.0
+    user: "10001:10001"
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     ports:
-      - "7079:7071"
+      - "127.0.0.1:7071:7071"
     volumes:
-      - ${QD_DATA:?Set QD_DATA to the existing absolute data directory}:/data
+      - ./data:/data
     environment:
       DB_PATH: /data/queuedb.sqlite
-      SESSION_COOKIE_SECURE: "${QD2_HTTPS_ONLY:-1}"
-    command:
-      - sh
-      - -ec
-      - |
-        umask 077
-        test -s /data/queuedb.sqlite
-        test -s /data/.key
-        export SECRET_KEY="$$(cat /data/.key)"
-        exec gunicorn -w 1 -k gthread --threads 8 --timeout 300 -b 0.0.0.0:7071 app.app:app
+      SECRET_KEY: "${SECRET_KEY:?Set SECRET_KEY in .env}"
+      SESSION_COOKIE_SECURE: "0"
+    command: ["gunicorn", "--no-control-socket", "-w", "1", "-k", "gthread", "--threads", "8", "--timeout", "300", "-b", "0.0.0.0:7071", "app.app:app"]

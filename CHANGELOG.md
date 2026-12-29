@@ -1,12 +1,28 @@
 # Changelog
 
+## 2.0.0
+
+QueueDeck 2.0 brings a responsive dashboard, a collapsible sidebar and separate admin activity pages to Jellyfin, Sonarr, Radarr and Seerr users.
+
+### Highlights
+
+- Browse poster rows, grids and lists on desktop and mobile. Adjust poster sizes, search as you type and follow recommendations through notifications.
+- Filter Discover results, load more titles with fewer duplicates and keep the red missing indicator on finale cards.
+- Open **Downloads** to see grouped transfers and progress, or **Now Watching** for Jellyfin posters, paused sessions and remaining time. Both pages are admin-only.
+- Keep integration keys out of the personal settings response. Improve provider error handling, poster timeout recovery and Discover caching.
+
+### Installation and upgrades
+
+Use `reverberation99/queuedeck:2.0.0` for a pinned deployment. The published build targets Linux AMD64. Follow the [installation guide](https://github.com/reverberation99/queuedeck/blob/v2.0.0/README.md#quick-start-with-docker-compose).
+
+Back up SQLite and preserve your signing key before upgrading. Keep your existing data mount, port and proxy settings. The example Compose file uses UID/GID 10001 and binds to localhost. Check write access on a copy before changing users. Existing Compose files retain their own runtime settings. The Docker socket is unnecessary.
+
+Use HTTPS for browser sign-in when secure cookies are enabled. Keep personal RSS URLs private. Verify Seerr approval behavior with a regular account.
+
 ## 2.0.0-rc.1
 
 - Mobile dashboard, responsive navigation, search suggestions and notifications.
 - Keep provider keys server-side in /settings/api and disable response caching.
-
-
-All notable changes to this project will be documented in this file.
 
 ## v1.4.5 - 2026-05-04
 
@@ -14,23 +30,11 @@ All notable changes to this project will be documented in this file.
 
 - #Fixed Issue where Series Premier being marked as Series Finale
 
-
-
 ## v1.4.4 - 2026-04-30
 
 **Added Premier and Finale Badges**
 
 - #Premier and Finale Badges added to Upcoming Missing section
-
-
-
-## v1.4.4 - 2026-04-30
-
-**Added Premier and Finale Badges**
-
-- #Premier and Finale Badges added to Upcoming Missing section
-
-
 
 ## v1.4.3 - 2026-04-13
 
@@ -38,15 +42,11 @@ All notable changes to this project will be documented in this file.
 
 - #fixed issue with lazy load not loading ratings on seen page on first load
 
-
-
 ## v1.4.2 - 2026-03-31
 
 **Watchlist Bug Fixes**
 
 - #Fixed load times on watchlist
-
-
 
 ## v1.4.1 - 2026-03-31
 
@@ -54,15 +54,11 @@ All notable changes to this project will be documented in this file.
 
 - Removed Community Ratings from Seen
 
-
-
 ## v1.4 - 2026-03-27
 
 **Added a Community Rating system for Seen**
 
 - Now users can review tv and movies they've seen and share them with other users
-
-
 
 ## v1.3.1 - 2026-03-26
 
@@ -75,8 +71,6 @@ All notable changes to this project will be documented in this file.
 - Unified user dropdown menu across all major pages
 - Improved watchlist help tooltip for mixed data-source behavior
 
-
-
 ## v1.3.0 - 2026-03-26
 
 **Recommendations and personalized watchlist**
@@ -87,5 +81,3 @@ All notable changes to this project will be documented in this file.
 - Added Jellyfin-based TV fallback for users without Sonarr
 - Added Seerr-based movie fallback for users without Radarr
 - Unified user dropdown menu across pages
-
-
