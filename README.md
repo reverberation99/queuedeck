@@ -1,4 +1,4 @@
-# QueueDeck
+# <img src="app/static/icons/favicon.svg" width="40" alt=""> QueueDeck
 
 A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next episode, see what airs tonight, and request a movie from the same screen.
 

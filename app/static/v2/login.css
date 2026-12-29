@@ -121,4 +121,5 @@
       font-size: 12px;
       text-align: center;
     }
-  
+
+.q2.login .brand .eyebrow { display: flex; align-items: center; gap: 10px; }
