@@ -23,7 +23,7 @@ cd "$tmp"
 if find . -type f |grep -Ei '/(data/|backups/|\.env|\.key|\.devkey)|\.(sqlite|db|pem|key|bak)(\.|$)';then exit 1;fi
 if grep -rIlE -- '-----BEGIN .*PRIVATE KEY-----|gh[pousr]_[[:alnum:]]{30,}|cfut_[[:alnum:]_-]{32,}' app;then echo 'Possible credential';exit 1;fi
 docker build --label "org.opencontainers.image.revision=$rev" -t "$repo:$version" .
-for test in compatibility.py security_test.py regression_test.py;do docker run --rm --network none -i "$repo:$version" python - < "$test";done
+for test in compatibility.py security_test.py regression_test.py;do docker run --rm --network none --user 10001:10001 -i "$repo:$version" python - < "$test";done
 cd - >/dev/null
 [[ $action != check ]] || { echo 'Local build and checks passed. Nothing pushed.';exit 0; }
 [[ $(git rev-parse HEAD) == "$rev" ]] || exit 1

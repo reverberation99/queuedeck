@@ -1,3 +1,20 @@
+function qdMarkup(value) {
+  const node = document.createElement("span");
+  node.textContent = String(value ?? "");
+  return node.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+
+function qdWebUrl(value, fallback = "") {
+  if (!value) return fallback;
+  try {
+    const url = new URL(value, location.href);
+    if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) {
+      return qdMarkup(url.href);
+    }
+  } catch {}
+  return fallback;
+}
+
 
 function qdArray(obj, ...keys){
   for (const k of keys){
@@ -63,20 +80,20 @@ function render(id, items, opts={}){
   }
 
   el.innerHTML = arr.map(it => {
-    const img = qdImageForItem(it);
+    const img = qdWebUrl(qdImageForItem(it));
     const series = qdSeriesForItem(it);
     const title = qdTitleForItem(it);
     const meta = qdMetaForItem(it);
-    const href = qdLinkForItem(it);
+    const href = qdWebUrl(qdLinkForItem(it), "#");
     const pct = Number(it.progress_percent || it.progress || 0);
 
     return `
       <a class="card" href="${href}">
         <img class="poster" src="${img}" alt="">
         <div class="cardOverlay">
-          ${series ? `<div class="cardSeries">${series}</div>` : ``}
-          <div class="cardTitle">${title}</div>
-          ${meta ? `<div class="cardMeta">${meta}</div>` : ``}
+          ${series ? `<div class="cardSeries">${qdMarkup(series)}</div>` : ``}
+          <div class="cardTitle">${qdMarkup(title)}</div>
+          ${meta ? `<div class="cardMeta">${qdMarkup(meta)}</div>` : ``}
           ${showProgress ? `
             <div class="cardProgress">
               <div class="cardProgressFill" style="width:${Math.max(0, Math.min(100, pct))}%"></div>
@@ -111,18 +128,16 @@ async function load(){
       sonarrMissing,
       latestMovies,
       upcomingMissingMovies,
-      latestAnime,
       requested,
     ] = await Promise.all([
       fetchJson("/api/jellyfin/continue-watching", {}),
       fetchJson("/api/jellyfin/nextup/split", {}),
       fetchJson("/api/jellyfin/series-remaining", {}),
-      fetchJson("/api/jellyfin/latest-unwatched-split?tv_limit=20&anime_limit=20", {}),
+      fetchJson("/api/jellyfin/latest-unwatched-split?tv_limit=20", {}),
       fetchJson("/api/sonarr/upcoming?limit=20", {}),
       fetchJson("/api/sonarr/missing?limit=20", {}),
       fetchJson("/api/radarr/recent-unwatched?limit=20", {}),
       fetchJson("/api/radarr/upcoming-missing?limit=20", {}),
-      fetchJson("/api/jellyfin/latest-anime?limit=20", {}),
       fetchJson("/api/seerr/my-requests?take=20", {}),
     ]);
 
@@ -147,7 +162,7 @@ const upcomingMissingMovieItems =
   upcomingMissingMovies?.results ||
   [];
 
-    const latestAnimeItems = qdArray(latestAnime, "items", "Items");
+    const latestAnimeItems = qdArray(latestSplit, "anime_items", "anime");
     
 const requestedItems =
   requested?.results ||
@@ -195,7 +210,9 @@ function closeSearchModal(){
   document.getElementById("searchModal").style.display = "none";
 }
 
+let qdSearchSequence = 0;
 async function performSearch(q){
+  const sequence = ++qdSearchSequence;
   const grid = document.getElementById("searchGrid");
   const status = document.getElementById("searchStatus");
   if (!grid) return;
@@ -218,6 +235,7 @@ async function performSearch(q){
 
     const data = await r.json().catch(() => ({}));
 
+    if (sequence !== qdSearchSequence) return;
     const items =
       (Array.isArray(data.items) && data.items) ||
       (Array.isArray(data.results) && data.results) ||
@@ -244,7 +262,7 @@ async function performSearch(q){
       const yearText = year ? ` (${year})` : "";
       const type = String(it.media_type || it.mediaType || it.type || "").toLowerCase();
       const typeLabel = type === "tv" ? "TV" : (type === "movie" ? "Movie" : "");
-      const posterUrl = String(it.poster_url || "").trim();
+      const posterUrl = qdWebUrl(it.poster_url);
       const tmdbId = String(it.tmdb_id || it.tmdbId || "");
       const requestLabel = type === "tv" ? "Request Show" : "Request Movie";
       const posterHtml = posterUrl
@@ -255,16 +273,15 @@ async function performSearch(q){
         <div class="searchCard">
           ${posterHtml}
           <div class="searchBody">
-            <div class="searchName">${title}${yearText}</div>
+            <div class="searchName">${qdMarkup(title)}${qdMarkup(yearText)}</div>
             <div class="searchMeta">${typeLabel || "Title"}</div>
             <div class="searchActions">
               <button
                 class="searchRequestBtn"
                 type="button"
                 data-search-request="1"
-                data-tmdb-id="${tmdbId}"
-                data-media-type="${type}"
-                data-title="${String(title).replace(/"/g, '&quot;')}"
+                data-tmdb-id="${qdMarkup(tmdbId)}"
+                data-media-type="${qdMarkup(type)}"
                 ${tmdbId ? "" : "disabled"}
               >${requestLabel}</button>
             </div>
@@ -274,7 +291,7 @@ async function performSearch(q){
     }).join("");
 
   }catch(e){
-    console.error(e);
+    if (sequence !== qdSearchSequence) return;
     if (status) status.textContent = String(e && e.message ? e.message : e);
     grid.innerHTML = '<div class="emptyNote">Search failed.</div>';
   }
@@ -307,7 +324,6 @@ document.addEventListener("click", async (e) => {
 
   const tmdbId = String(btn.getAttribute("data-tmdb-id") || "").trim();
   const mediaType = String(btn.getAttribute("data-media-type") || "").trim();
-  const title = String(btn.getAttribute("data-title") || "").trim();
 
   if (!tmdbId || !mediaType) return;
 

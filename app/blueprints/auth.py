@@ -1,10 +1,11 @@
 from app.diagnostics import public_error
 import sqlite3
+import hmac
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 
-from flask import Blueprint, render_template, request, redirect, url_for, session, jsonify
+from flask import current_app, Blueprint, render_template, request, redirect, url_for, session, jsonify
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import get_db
@@ -139,7 +140,7 @@ def _create_user(username: str, password: str, is_admin: bool = False):
 
     return db.execute(
         """
-        SELECT id, username, is_admin, is_active
+        SELECT id, username, password_hash, is_admin, is_active
         FROM users
         WHERE lower(username) = lower(?)
         """,
@@ -147,9 +148,31 @@ def _create_user(username: str, password: str, is_admin: bool = False):
     ).fetchone()
 
 
+def _session_stamp(row):
+    # A password reset invalidates existing browser sessions. Never copy the
+    # stored password hash itself into a signed, readable browser cookie.
+    payload = f"qd-session-v1:{row['id']}:{row['password_hash']}".encode()
+    return hmac.digest(current_app.secret_key.encode(), payload, "sha256").hex()
+
+
+@bp.before_app_request
+def refresh_session_account():
+    if request.endpoint == "static" or not session.get("logged_in"):
+        return
+    row = get_db().execute(
+        "SELECT id,username,password_hash,is_admin,is_active FROM users WHERE id=?",
+        (session.get("user_id"),),
+    ).fetchone()
+    if (not row or not row["is_active"] or row["username"] != session.get("username")
+            or int(row["is_admin"]) != session.get("is_admin")
+            or not hmac.compare_digest(_session_stamp(row), session.get("account_stamp", ""))):
+        session.clear()
+
+
 def _login_user(user_row) -> None:
     session.clear()
     session["logged_in"] = True
+    session["account_stamp"] = _session_stamp(user_row)
     session["user_id"] = int(user_row["id"])
     session["username"] = str(user_row["username"])
     session["is_admin"] = int(user_row["is_admin"] or 0)

@@ -164,7 +164,7 @@
       qdSetSectionHelp("sec-latest-anime", [
         "Source: Jellyfin",
         hasAnimePaths ? "Limited to Anime Path(s) configured for this user." : "Anime Path(s) are not configured for this user, so Anime-specific filtering is not available.",
-        "Shows recently added anime series that are still unwatched."
+        "Shows you haven’t started, newest additions first. Change the number of shows in Preferences."
       ]);
 
       qdSetSectionHelp("sec-radarr-recent", [

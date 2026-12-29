@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rewind settings · QueueDeck</title>
+<link rel="icon" href="/static/icons/favicon.svg?v=prism1">
+<link rel="stylesheet" href="/static/v2/deck.css">
+<link rel="stylesheet" href="/static/v2/rewind_admin.css">
+</head>
+<body class="q2 signed">
+{% include '_deck.html' %}
+<main id="rwSettings">
+<img src="/static/icons/favicon.svg?v=prism1" width="56" alt="">
+<h1>QueueDeck Rewind</h1>
+<p>Give each viewer a private recap. Enabling uses your admin-managed Jellyfin connection to query Playback Reporting. Assign each viewer a Jellyfin username on the same server under <a href="/admin/users">User Management</a>.</p>
+<p>Viewers see Rewind from December through January on the dates below (UTC). Admins can preview their own recap year-round while enabled.</p>
+<label>December start <input id="start" type="number" min="1" max="31" value="{{cfg.start}}"></label>
+<label>January end <input id="end" type="number" min="1" max="31" value="{{cfg.end}}"></label>
+<p id="rwState">{{ 'Enabled' if cfg.enabled else 'Disabled' }}</p>
+<button data-rw="test">Test connection</button>
+<button data-rw="enable">Enable and save</button>
+<button data-rw="disable">Disable</button>
+<p role="status" id="rwResult"></p>
+<a href="/rewind" id="rwPreview" {% if not cfg.enabled %}hidden{% endif %}>View my Rewind →</a>
+</main><script defer src="/static/v2/rewind_admin.js"></script></body></html>

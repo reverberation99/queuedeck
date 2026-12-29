@@ -1,5 +1,6 @@
 from app.diagnostics import public_error
 import ipaddress
+import time
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -637,7 +638,7 @@ def api_jellyfin_series_remaining():
 
 def _latest_unwatched_series_split(tv_limit: int = 10, anime_limit: int = 10):
     tv_limit = max(1, min(int(tv_limit or 10), 120))
-    anime_limit = max(1, min(int(anime_limit or 10), 120))
+    anime_limit = max(0, min(int(anime_limit), 120))
 
     base = _cfg("jellyfin_url", "JELLYFIN_URL").rstrip("/")
     api_key = _cfg("jellyfin_api_key", "JELLYFIN_API_KEY")
@@ -667,158 +668,99 @@ def _latest_unwatched_series_split(tv_limit: int = 10, anime_limit: int = 10):
         r.raise_for_status()
         return r.json() or {}
 
-    raw = _jf_get(
-        f"/Users/{user_id}/Items",
-        params={
-            "Recursive": "true",
-            "IncludeItemTypes": "Episode",
-            "Filters": "IsUnplayed",
-            "SortBy": "DateCreated",
-            "SortOrder": "Descending",
-            "Limit": "500",
-            "Fields": "PrimaryImageAspectRatio,ImageTags,SeriesPrimaryImageTag,DateCreated,Path,UserData,PremiereDate,SeriesId,SeriesName,ParentIndexNumber,IndexNumber",
-        },
-        timeout=35,
-    )
-    raw_items = raw.get("Items", []) or []
-
-    grouped = {}
-
-    for it in raw_items:
-        series_id = str(it.get("SeriesId") or "").strip()
-        if not series_id:
-            continue
-
-        series_name = str(it.get("SeriesName") or "").strip()
-        if not series_name:
-            continue
-
-        dt = it.get("DateCreated") or ""
-        season_num = it.get("ParentIndexNumber")
-        episode_num = it.get("IndexNumber")
-        primary_tag = (it.get("ImageTags") or {}).get("Primary")
-        series_tag = it.get("SeriesPrimaryImageTag")
-        path_val = it.get("Path") or ""
-
-        row = grouped.get(series_id)
-        if not row:
-            grouped[series_id] = {
-                "series": series_name,
-                "series_id": series_id,
-                "item_id": series_id,
-                "latest_added": dt,
-                "latest_path": path_val,
-                "unwatched_count": 1,
-                "latest_season_number": season_num,
-                "latest_episode_number": episode_num,
-                "season": f"Season {season_num}" if season_num is not None else "",
-                "episode": episode_num,
-                "primary_image_url": (
-                    f"/img/jellyfin/series/{series_id}?tag={series_tag}"
-                    if series_tag else
-                    f"/img/jellyfin/primary/{it.get('Id')}?tag={primary_tag}"
-                ),
-                "jellyfin_web_url": f"{_jellyfin_play_base()}/web/index.html#!/details?id={series_id}",
-            }
-        else:
-            row["unwatched_count"] = int(row.get("unwatched_count") or 0) + 1
-            if dt and str(dt) > str(row.get("latest_added") or ""):
-                row["latest_added"] = dt
-                row["latest_path"] = path_val
-                row["latest_season_number"] = season_num
-                row["latest_episode_number"] = episode_num
-                row["season"] = f"Season {season_num}" if season_num is not None else ""
-                row["episode"] = episode_num
-                if not row.get("primary_image_url"):
-                    row["primary_image_url"] = (
-                        f"/img/jellyfin/series/{series_id}?tag={series_tag}"
-                        if series_tag else
-                        f"/img/jellyfin/primary/{it.get('Id')}?tag={primary_tag}"
-                    )
-
-    candidates = list(grouped.values())
-    candidates.sort(key=lambda x: x.get("latest_added") or "", reverse=True)
-
-    started_series_ids = set()
-
+    # Walk Jellyfin in date order. Stop once both distinct-series quotas are met.
+    tv_items, anime_items = [], []
+    if not anime_paths or not anime_limit:
+        anime_limit = 0
+    state = _get_state_all(_current_user_id())
+    now = int(time.time())
+    seen = {str(row['item_id']) for row in state.values()
+            if row['kind'] in ('remaining_series', 'jellyfin_series')
+            and (row['hidden'] or row['snooze_until'] > now)}
     try:
-        nextup = get_next_up(limit=250) or {}
-        for it in (nextup.get("Items") or []):
-            sid = str(it.get("SeriesId") or "").strip()
-            if sid:
-                started_series_ids.add(sid)
-    except Exception:
+        for ep in (get_next_up(limit=250) or {}).get('Items') or []:
+            seen.add(str(ep.get('SeriesId') or ep.get('ParentId') or ''))
+    except (requests.RequestException, RuntimeError, ValueError):
         pass
 
-    try:
-        rem = get_series_remaining_from_nextup(limit_series=250, nextup_limit=250) or []
-        for it in rem:
-            sid = str(
-                it.get("series_id")
-                or it.get("SeriesId")
-                or it.get("id")
-                or it.get("item_id")
-                or ""
-            ).strip()
-            if sid:
-                started_series_ids.add(sid)
-    except Exception:
-        pass
+    deadline = time.monotonic() + 10
+    play_base = _jellyfin_play_base()
 
-    def _series_has_any_played_episode(series_id: str) -> bool:
-        try:
-            data = _jf_get(
-                f"/Shows/{series_id}/Episodes",
-                params={
-                    "UserId": user_id,
-                    "Fields": "UserData",
-                    "Limit": "500",
-                },
-                timeout=35,
-            )
-            eps = data.get("Items") or []
-            for ep in eps:
-                ud = ep.get("UserData") or {}
-                if ud.get("Played") is True:
-                    return True
-                played_pct = ud.get("PlayedPercentage")
+    def pages(path, query):
+        offset = 0
+        previous = None
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise requests.Timeout()
+            data = _jf_get(path, dict(query, StartIndex=str(offset), Limit='500',
+                                      EnableTotalRecordCount='true'), timeout=min(remaining, 10))
+            batch = data.get('Items') or []
+            if not batch:
+                return
+            marker = tuple(item.get('Id') for item in batch)
+            if previous == marker:
+                raise ValueError('Jellyfin repeated an episode page')
+            previous = marker
+            yield batch
+            offset += len(batch)
+            total = int(data.get('TotalRecordCount') or 0)
+            if (total and offset >= total) or (not total and len(batch) < 500):
+                return
+
+    def started(ep):
+        ud = ep.get('UserData') or {}
+        return bool(ud.get('Played') or float(ud.get('PlayedPercentage') or 0) > 0
+                    or int(ud.get('PlaybackPositionTicks') or 0) > 0)
+
+    def unstarted_count(sid):
+        count = 0
+        for batch in pages(f'/Shows/{sid}/Episodes',
+                           dict(UserId=user_id, Fields='UserData', EnableUserData='true')):
+            if any(started(ep) for ep in batch):
+                return 0
+            count += len(batch)
+        return count
+
+    query = dict(Recursive='true', IncludeItemTypes='Episode', Filters='IsUnplayed',
+                 SortBy='DateCreated,SortName', SortOrder='Descending',
+                 Fields='DateCreated,Path,UserData', EnableUserData='true')
+    try:
+        for batch in pages(f'/Users/{user_id}/Items', query):
+            for it in batch:
+                sid = str(it.get('SeriesId') or '').strip()
+                name = str(it.get('SeriesName') or '').strip()
+                if not sid or not name or sid in seen:
+                    continue
+                seen.add(sid)
+                anime = _is_anime_path(it.get('Path'))
+                target, limit = (anime_items, anime_limit) if anime else (tv_items, tv_limit)
+                if len(target) >= limit:
+                    continue
                 try:
-                    if played_pct is not None and float(played_pct) > 0:
-                        return True
-                except Exception:
-                    pass
-            return False
-        except Exception:
-            return False
-
-    tv_items = []
-    anime_items = []
-
-    for row in candidates:
-        sid = str(row.get("series_id") or "").strip()
-        if not sid:
-            continue
-
-        if sid in started_series_ids:
-            continue
-
-        if _series_has_any_played_episode(sid):
-            continue
-
-        is_anime = _is_anime_path(row.get("latest_path") or "")
-
-        out = dict(row)
-        out.pop("latest_path", None)
-
-        if is_anime:
-            if len(anime_items) < anime_limit:
-                anime_items.append(out)
-        else:
-            if len(tv_items) < tv_limit:
-                tv_items.append(out)
-
-        if len(tv_items) >= tv_limit and len(anime_items) >= anime_limit:
-            break
+                    count = 0 if started(it) else unstarted_count(sid)
+                except (ValueError, TypeError, requests.RequestException):
+                    if time.monotonic() >= deadline:
+                        raise requests.Timeout()
+                    continue
+                if not count:
+                    continue
+                season, episode = it.get('ParentIndexNumber'), it.get('IndexNumber')
+                tag = it.get('SeriesPrimaryImageTag')
+                image = (f'/img/jellyfin/series/{sid}?tag={tag}' if tag else
+                         f"/img/jellyfin/primary/{it.get('Id')}?tag={(it.get('ImageTags') or {}).get('Primary')}")
+                target.append(dict(series=name, series_id=sid, item_id=sid,
+                    latest_added=it.get('DateCreated') or '', unwatched_count=count,
+                    latest_season_number=season, latest_episode_number=episode,
+                    season=f'Season {season}' if season is not None else '', episode=episode,
+                    primary_image_url=image, jellyfin_web_url=f'{play_base}/web/index.html#!/details?id={sid}'))
+                if len(tv_items) >= tv_limit and len(anime_items) >= anime_limit:
+                    break
+            if len(tv_items) >= tv_limit and len(anime_items) >= anime_limit:
+                break
+    except (requests.RequestException, ValueError):
+        if not (tv_items or anime_items):
+            raise
 
     return {
         "tv_items": tv_items,
@@ -834,7 +776,7 @@ def api_jellyfin_latest_unwatched_tv():
     try:
         limit = int(request.args.get("limit", "10"))
         limit = max(1, min(limit, 120))
-        data = _latest_unwatched_series_split(tv_limit=limit, anime_limit=120)
+        data = _latest_unwatched_series_split(tv_limit=limit, anime_limit=0)
         items = data.get("tv_items") or []
         return jsonify(items=items, count=len(items))
     except Exception as e:
@@ -846,7 +788,7 @@ def api_jellyfin_latest_unwatched_tv():
 def api_jellyfin_latest_unwatched_split():
     try:
         tv_limit = int(request.args.get("tv_limit", "10"))
-        anime_limit = int(request.args.get("anime_limit", "10"))
+        anime_limit = max(1, int(request.args.get("anime_limit") or _user_setting("limit_latest_unwatched_anime") or 10))
         data = _latest_unwatched_series_split(tv_limit=tv_limit, anime_limit=anime_limit)
         return jsonify(
             tv_items=data.get("tv_items") or [],

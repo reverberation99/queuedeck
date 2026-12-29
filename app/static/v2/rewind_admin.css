@@ -1,0 +1,5 @@
+#rwSettings{max-width:710px;margin:5vh auto;padding:clamp(16px,4vw,44px);background:linear-gradient(140deg,#24203e,#121320);border:1px solid #454262;border-radius:24px;line-height:1.6}
+#rwSettings p{color:#d3d3e7}#rwSettings a,#rwSettings #rwState{color:#86f9e9}
+#rwSettings :is(input,button){padding:12px;margin:6px;border-radius:12px;border:1px solid #68668a;background:#151527;color:white;font:inherit}
+#rwSettings button{cursor:pointer}#rwSettings button[data-rw=enable]{background:#6544cb}
+#rwSettings label{display:inline-block}#rwSettings input{width:78px}

@@ -169,3 +169,115 @@ with tempfile.TemporaryDirectory() as folder:
     finally:
         logger.removeHandler(handler)
     print('Passed provider and Flask error sanitization and empty Seerr Watchlist checks')
+
+    os.environ["DB_PATH"] = folder + "/test.sqlite"
+    from app import routes_rewind as rw
+    from app.models_settings import update_user_admin_settings
+    from datetime import date
+    from unittest.mock import Mock
+    c = dict(start=15, end=31)
+    assert rw.season(c, date(2026,12,15)) == rw.season(c, date(2027,1,31)) == 2026
+    assert not rw.season(c, date(2027,2,1))
+    admin, guest = app.test_client(), app.test_client()
+    for client, name in [(admin,'first'),(guest,'second')]:
+        assert client.post('/login', data=dict(username=name,password='temporary-only')).status_code == 302
+    assert guest.get('/rewind').status_code == 404
+    assert guest.get('/admin/rewind').status_code in (302,403)
+    assert admin.get('/admin/rewind').status_code == 200
+    with app.app_context():
+        for uid,name in enumerate(['first','second'],1):
+            update_user_admin_settings(uid,dict(jellyfin_url='https://example.invalid',
+                jellyfin_user=name,jellyfin_api_key='test-only',anime_paths='/Anime'))
+    def upstream(method,url,**kwargs):
+        assert not kwargs['allow_redirects']
+        if url.endswith('/Users'):
+            obj = [dict(Name='first',Id='a'*32),dict(Name='second',Id='b'*32)]
+        elif url.endswith('/Items'):
+            obj = dict(Items=[dict(Id='c'*32,Path='/Anime/Series',SeriesId='f'*32)])
+        else:
+            sql = kwargs['json']['CustomQueryString']
+            if 'COUNT' in sql:
+                obj = dict(colums=['count'],results=[['4']])
+            else:
+                assert 'b'*32 in sql and 'a'*32 not in sql
+                obj = dict(colums=list('abcde'),results=[
+                    ['Episode','c'*32,'Series - s01e02 - Hello','1800','2026-03-12'],
+                    ['Movie','e'*32,'<Film>','3600','2026-04-12'],
+                    ['Movie','z','Other','600','2026-04-12'],
+                    ['TvChannel','y','Channel','-2147483648','2026-04-15']])
+        return Mock(status_code=200,json=lambda:obj)
+    def configure(action):
+        return admin.post('/admin/rewind',headers={'X-QueueDeck':'rewind'},json=dict(c,action=action))
+    with patch.object(rw.requests,'request',side_effect=upstream), patch.object(rw,'season',return_value=2026):
+        assert configure('enable').status_code == 200
+        page = guest.get('/rewind?user_id=1')
+        assert page.status_code == 200 and b'1h 40m' in page.data and b'Anime' in page.data
+        assert b'&lt;Film&gt;' in page.data and b'Live TV' not in page.data and b'Music' not in page.data
+        assert b'test-only' not in page.data
+        assert b'Your year at a glance' in page.data
+        assert b'/img/jellyfin/primary/'+b'f'*32 in page.data
+        with patch.object(rw, 'viewer_id', side_effect=ValueError()):
+            assert guest.get('/rewind').status_code == 503
+        with patch.object(rw, 'records', side_effect=requests.Timeout('sensitive-test')):
+            assert guest.get('/rewind').status_code == 200
+            other = admin.get('/rewind')
+            assert other.status_code == 503 and b'sensitive-test' not in other.data
+            with app.app_context():
+                update_user_admin_settings(2,dict(jellyfin_user='changed'))
+            assert guest.get('/rewind').status_code == 503
+        with app.app_context():
+            update_user_admin_settings(2,dict(jellyfin_user='second'))
+        with patch.object(rw.time, 'monotonic', return_value=10**12), patch.object(rw,'records', return_value=[]) as build:
+            guest.get('/rewind')
+            assert build.called
+        assert configure('disable').status_code == 200 and guest.get('/rewind').status_code == 404
+    print('Passed Rewind permissions, viewer binding, seasonal dates, playback filtering and categories')
+
+    batch = [['Episode',i,'Series - s01e01 - Pilot',t,'2026-05-01']
+             for i,t in [('a',310),('a',600),('b',300),('c',299)]]
+    slides = rw.summarize(batch,set())
+    assert any(s['headline']=='2 episodes' for s in slides)
+    assert not rw.summarize([['Episode','x','bad',-2147483648,'2026-05-01']],set())
+    print('Passed Rewind cache separation, expiry, outage, poster and binge checks')
+
+    # A full first page of TV must not starve the independent anime shelf.
+    def episode(sid, number=1, anime=True):
+        return dict(Id=f'{sid}-{number}', SeriesId=sid, SeriesName=sid,
+                    Path=('/Anime/' if anime else '/TV/') + sid, IndexNumber=number,
+                    ParentIndexNumber=1, DateCreated='2026-01-01', UserData={})
+
+    bulk = [episode('bulk', i, False) for i in range(500)]
+    recent = bulk + [episode(k) for k in ('hidden','later','started','resumed','next','pack')]
+    recent += [episode('pack',2)] + [episode(str(i)) for i in range(15)]
+    calls = []
+    def fake_library(url, params, **kwargs):
+        offset = int(params['StartIndex'])
+        calls.append((url, offset))
+        if url.endswith('/Items'):
+            batch = recent
+        else:
+            sid = url.split('/')[-2]
+            batch = [episode(sid)]
+            if sid in ('pack','started'):
+                batch = [episode(sid,i) for i in range(510)]
+            if sid == 'started':
+                batch[-1]['UserData']['Played'] = True
+            if sid == 'resumed':
+                batch[0]['UserData']['PlaybackPositionTicks'] = 100
+        return Mock(json=lambda:dict(Items=batch[offset:offset+500], TotalRecordCount=len(batch)))
+    state = {k:dict(kind='remaining_series',item_id=k,hidden=k=='hidden',
+                    snooze_until=9999999999 if k=='later' else 0) for k in ('hidden','later')}
+    with patch.multiple(routes_dashboard, _cfg=lambda k,*args: '/Anime/' if k=='anime_paths' else 'fake',
+                        find_user_id_by_name=lambda name:'viewer', _get_state_all=lambda uid:state,
+                        _jellyfin_play_base=lambda:'https://example.invalid',
+                        get_next_up=lambda **kw:dict(Items=[episode('next')])), patch('requests.get',side_effect=fake_library):
+        split = guest.get('/api/jellyfin/latest-unwatched-split?tv_limit=1&anime_limit=10').json
+        assert [r['series_id'] for r in split['anime_items']] == ['pack']+[str(i) for i in range(9)]
+        assert split['anime_items'][0]['unwatched_count'] == 510
+        assert split['tv_count'] == 1
+        assert ('fake/Users/viewer/Items',500) in calls
+        assert not any('/Shows/9/' in url for url,_ in calls)
+        with patch.object(routes_dashboard,'_user_setting',return_value='3'):
+            assert guest.get('/api/jellyfin/latest-unwatched-split?tv_limit=1').json['anime_count']==3
+        assert guest.get('/api/jellyfin/latest-unwatched-split?anime_limit=30').json['anime_count']==16
+    print('Passed Latest Unwatched paging, series counts, suppression and anime limits')

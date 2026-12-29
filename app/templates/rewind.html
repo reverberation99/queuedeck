@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QueueDeck Rewind {{ year }}</title>
+<link rel="icon" href="/static/icons/favicon.svg?v=prism1">
+<link rel="stylesheet" href="/static/v2/rewind.css">
+<script defer src="/static/v2/rewind.js"></script></head>
+<body data-viewer="{{current_user.user_id}}" data-year="{{year}}"><main>
+<svg viewBox="0 0 600 600" aria-hidden="true">
+{% for i in range(36) %}<ellipse cx="300" cy="{{198+i*5}}" rx="{{274-i*3}}" ry="{{167-i*2}}" stroke="hsl({{265-i*2.5}} 95% 73%)" fill="none" stroke-width="2"/>{% endfor %}
+</svg>
+<header><span><img src="/static/icons/favicon.svg?v=prism1" width="34" alt=""> QueueDeck Rewind</span><a href="/">Home</a></header>
+<nav aria-hidden="true">{% for s in slides %}<i></i>{% endfor %}</nav>
+<article aria-live="polite">
+{% for s in slides %}
+<section data-theme="{{ {'Movies':'cinema','Anime':'anime','Live TV':'live','Music':'music'}.get(s.theme,'') }}" {% if not loop.first %}hidden{% endif %}>
+<small>{{ year }} {% if preview %} Preview {% endif %} / {{ s.label }}</small>
+{% if s.poster %}<img class="poster" src="/img/jellyfin/primary/{{s.poster}}" alt="" loading="lazy" hidden>{% endif %}
+{% if loop.first %}<h2>{{ current_user.username }}, you played</h2><strong>{{ s.headline }}</strong>
+{% elif s.entries %}<h2>{{ s.headline }}</h2>
+{% else %}<h1>{{ s.headline }}</h1>{% endif %}
+{% if s.note %}<p>{{ s.note }}</p>{% endif %}
+{% if s.summary %}
+<aside class="wrapup">
+{% for group,favorite,total in s.summary %}
+<div><small>{{group}}</small><b>{{total}}</b><div>{{favorite}}</div></div>
+{% endfor %}
+</aside>
+{% endif %}
+{% if s.entries %}<aside>
+{% for title,time,width in s.entries %}
+<div class="line"><span>{{ loop.index }}. {{ title }}</span><b>{{ time }}</b></div>
+<div class="bar" style="width:{{ width }}%"></div>
+{% endfor %}</aside>{% endif %}
+{% if s.bars %}<div id="months">{% for height in s.bars %}<div><i style="height:{{ height }}px"></i>{{ 'JFMAMJJASOND'[loop.index0] }}</div>{% endfor %}</div>{% endif %}
+</section>
+{% else %}
+<h2>{{ 'Playback Reporting unavailable' if failed else 'No playback to show for this year' }}</h2>
+<p>{{ 'Check the Jellyfin connection and assigned account with your admin.' if failed else 'No qualifying sessions were recorded.' }}</p>
+{% if failed %}<a href="/rewind">Try again</a>{% endif %}
+{% endfor %}
+</article>
+{% if slides %}<footer><button id="prev">← Back</button><span id="step"></span><button id="next">Next →</button></footer>
+<details><summary>About these numbers</summary>Playback Reporting sessions of 1 second to 6 hours, counted by recorded start date. Resumed plays add time. Biggest binge day counts distinct episodes with at least one session of five minutes or more. The last card pairs each category total with its most played title. Results can take ten minutes to refresh. Rankings combine matching titles. Episodes from configured anime paths count under Anime when matched.</details>{% endif %}
+</main></body></html>

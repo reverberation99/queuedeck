@@ -20,3 +20,29 @@ with tempfile.TemporaryDirectory() as tmp:
         if path=='/settings/api':
             assert b'test-marker' not in r.data and all(r.json[n+'_configured_key'] for n in ['jellyfin','radarr','sonarr','seerr'])
     print('Cookie, cache policy and integration key checks passed')
+
+    def update_account(**fields):
+        with app.app_context():
+            db = get_db()
+            for field, value in fields.items():
+                assert field in ('is_active','is_admin','password_hash')
+                db.execute(f'UPDATE users SET {field}=? WHERE id=?',(value,user['id']))
+            db.commit()
+
+    def sign_in():
+        response = c.post('/login',base_url=base,data=dict(username='viewer',password='temporary-only'))
+        assert response.status_code == 302
+        assert c.get('/settings/api',base_url=base).status_code == 200
+
+    update_account(is_active=0)
+    assert c.get('/settings/api',base_url=base).status_code == 302
+    update_account(is_active=1,is_admin=1)
+    sign_in()
+    assert c.get('/admin/rewind',base_url=base).status_code == 200
+    update_account(is_admin=0)
+    assert c.get('/admin/rewind',base_url=base).status_code == 302
+    sign_in()
+    from werkzeug.security import generate_password_hash
+    update_account(password_hash=generate_password_hash(secrets.token_hex()))
+    assert c.get('/settings/api',base_url=base).status_code == 302
+    print('Passed disabled account, role change and password reset session checks')
