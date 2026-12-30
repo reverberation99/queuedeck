@@ -7,7 +7,7 @@ import requests
 from flask import Blueprint, jsonify, request, render_template, redirect
 
 from .utils.auth import login_required, current_user, admin_required
-from .downloads import summarize
+from .downloads import summarize, queue_episodes
 from .db import get_db
 from .routes_actions import _get_state_all
 from .models_settings import get_user_setting_scoped
@@ -920,6 +920,8 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
 
         try:
             aired = datetime.fromisoformat(air_utc.replace("Z", "+00:00"))
+            if aired.tzinfo is None:
+                aired = aired.replace(tzinfo=timezone.utc)
         except Exception:
             continue
 
@@ -936,16 +938,15 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
 
         add_item(series, ep, air_utc)
 
-    for rec in queue_records:
-        ep = rec.get("episode") or {}
-        series = rec.get("series") or {}
-
+    for series, ep in queue_episodes(queue_records):
         air_utc = ep.get("airDateUtc") or ep.get("airDate")
         if not air_utc:
             continue
 
         try:
             aired = datetime.fromisoformat(air_utc.replace("Z", "+00:00"))
+            if aired.tzinfo is None:
+                aired = aired.replace(tzinfo=timezone.utc)
         except Exception:
             continue
 

@@ -389,3 +389,24 @@ with tempfile.TemporaryDirectory() as folder:
         assert fetch.call_args.args[0]=='http://other/api/v3/calendar'
         sc._catalogs.clear()
     print('Passed native v5 series join, cache reuse, expiry, connection isolation and missing ID fallback')
+
+    from app import routes_rss as feed
+    fixture_show = dict(id=88,title='Show')
+    episodes = [dict(seriesId=88,series=fixture_show,id=n,seasonNumber=1,episodeNumber=n,
+                     hasFile=False,airDate='2025-01-01') for n in (1,2,3)]
+    multi = [dict(series=fixture_show,episode=episodes[0],episodes=episodes[:2],
+                  size=400,sizeLeft=100,downloadId='group')]
+    transfers=summarize(multi,'sonarr')
+    assert len(transfers)==1 and transfers[0]['progress']==75 and transfers[0]['title']=='2 episodes'
+    with patch.multiple(routes_dashboard,_cfg=lambda *a:'fixture',get_queue=lambda **k:multi,
+                        get_calendar=lambda **k:[episodes[0]],get_series_slug_map=lambda:{},
+                        _get_sonarr_finale_types=lambda sid:{}):
+        missing=routes_dashboard._build_sonarr_missing_items()
+        assert sorted(e['episode_id'] for e in missing)==[1,2]
+    with patch.multiple(feed,_sonarr_cfg_for=lambda uid:('http://test','fake'),
+                        calendar_rows=lambda *a,**k:episodes,_is_airing_tonight=lambda date:True), \
+         patch('requests.get',return_value=Mock(json=lambda:dict(records=multi))):
+        labels=[r['_rss_desc'] for r in feed._build_airing_tonight_missing_for_user(1,10)]
+        assert ['In queue' in label for label in labels]==[True,True,False]
+        assert 'Missing' in labels[2]
+    print('Passed grouped queue, duplicate episode, transfer progress and RSS status checks')
