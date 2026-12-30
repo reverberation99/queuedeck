@@ -1033,14 +1033,16 @@ def api_watchlist():
                     slug = slug_map.get(int(sid))
                 url = f"{base}/series/{slug or sid}"
 
+                episode_tag = _episode_tag(ep.get("seasonNumber"), ep.get("episodeNumber"))
+                episode_title = ep.get("title")
                 row = tv_map.get(sid)
                 if not row or dt < _parse_dt(row["air_date"]):
                     row = {
                         "title": series.get("title"),
                         "poster_url": _series_poster_url(series, sid),
                         "air_date": dt.isoformat(),
-                        "episode_title": ep.get("title"),
-                        "episode_tag": _episode_tag(ep.get("seasonNumber"), ep.get("episodeNumber")),
+                        "episode_title": episode_title,
+                        "episode_tag": episode_tag,
                         "countdown": _countdown(dt),
                         "is_airing_soon": _is_airing_soon(dt),
                         "sonarr_url": url,
@@ -1051,7 +1053,7 @@ def api_watchlist():
                     "kind": "tv",
                     "source": "sonarr",
                     "title": series.get("title"),
-                    "subtitle": f"{row['episode_tag']} • {row['episode_title']}",
+                    "subtitle": " • ".join(filter(None, (episode_tag, str(episode_title or "").strip()))),
                     "date": dt.isoformat(),
                     "poster_url": row["poster_url"],
                     "open_url": url,

@@ -526,3 +526,20 @@ with tempfile.TemporaryDirectory() as folder:
         assert routes_dashboard._build_sonarr_missing_items()[0]['series_slug']=='direct'
         lookup22.assert_not_called()
     print('Passed Sonarr connection, API key, request matching, expiry, failure and embedded slug tests')
+
+    from app import routes_watchlist as watch22
+    from datetime import datetime as clock22, timezone as tz22, timedelta as delta22
+    tomorrow22 = clock22.now(tz22.utc) + delta22(days=1)
+    events22 = [dict(seriesId=7, series=dict(id=7, title='Example', titleSlug='example'),
+                     seasonNumber=2, episodeNumber=num, title=label,
+                     airDateUtc=(tomorrow22 + delta22(minutes=minutes)).isoformat())
+                for num, label, minutes in [(4,'Fourth',1440),(2,'Second',0),(3,'Third',21)]]
+    with patch.multiple(watch22, _cfg=lambda key,*args:'fixture' if key.startswith('sonarr') else '',
+                        _has_user_connection=lambda *args:True, _user_setting=lambda *args:'',
+                        _fetch_recent_tv_titles=lambda **kw:set(), _safe_sonarr_calendar=lambda *args:events22):
+        watch_data = a.get('/api/watchlist').get_json()
+        assert watch_data['ok'] and len(watch_data['tv']) == 1
+        assert watch_data['tv'][0]['episode_tag'] == 'S02E02'
+        assert [x['subtitle'] for x in watch_data['calendar']] == [
+            'S02E02 • Second', 'S02E03 • Third', 'S02E04 • Fourth']
+    print('Passed Watchlist next episode and distinct calendar entries across same-day and later airings')
