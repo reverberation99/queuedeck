@@ -150,8 +150,8 @@
 
       qdSetSectionHelp("sec-rem", [
         "Source: Jellyfin",
-        "Shows the next episode in a series and how many episodes remain after it.",
-        "Useful for seeing what is left before you finish a show.",
+        "The bar shows the percentage of available episodes watched across all seasons.",
+        "Season counts refer to the next episode’s season. If Jellyfin has no suggestion, the first unplayed regular episode is shown.",
         "If this section is empty, QueueDeck could not find remaining unwatched episodes for in-progress series."
       ]);
 
@@ -933,7 +933,8 @@ function airsTonight(dateStr){
 
 if (isNewEp && !isSonarrMissing) cardClass += " newEp";
 const meta1 =
-        mode === "radarr_recent"
+        mode === "rem" && typeof item.series_progress_pct === "number" ? (item.season_total_episodes ? `${item.season} • ${item.season_watched_episodes}/${item.season_total_episodes} watched` : "")
+        : mode === "radarr_recent"
           ? (item.year ? String(item.year) : "")
           : mode === "radarr_missing"
             ? (() => {
@@ -961,8 +962,7 @@ const meta1 =
       // ✅ FIX 1: Sonarr meta line should include Air date again
       const meta2 =
         mode === "rem"
-          ? (remCount !== null ? `${remCount} episode${remCount===1?"":"s"} left • ${item.season_watched_episodes ?? 0}/
-${item.season_total_episodes ?? "?"} watched` : "")
+          ? (remCount === null || typeof item.series_progress_pct !== "number" ? "" : `${remCount} of ${item.series_total_episodes} left • ${+item.series_progress_pct.toFixed(1)}% watched`)
         : mode === "radarr_missing"
           ? (() => {
               const raw = item.release_date || item.physicalRelease || item.digitalRelease || item.inCinemas || "";
@@ -1047,7 +1047,9 @@ ${item.season_total_episodes ?? "?"} watched` : "")
       }
 
       let progress = null;
-      if (typeof item.progress_percent === "number") {
+      if (mode === "rem" && typeof item.series_progress_pct === "number") {
+        progress = item.series_progress_pct;
+      } else if (typeof item.progress_percent === "number") {
         progress = item.progress_percent;
       } else if (typeof (item.series_progress_pct ?? item.season_progress_pct) === "number") {
         progress = (item.series_progress_pct ?? item.season_progress_pct);
@@ -1457,7 +1459,7 @@ const [
             : Promise.resolve({ items: [] }),
 
           flags.hasJellyfin && (flags.prefs.show_sec_nextup_tv || flags.hasAnime && flags.prefs.show_sec_nextup_anime)
-            ? loadSection("jellyfin/nextup/split", () => fetchJSON(`/api/jellyfin/nextup/split?limit=${Math.max(L.tv, L.an)}`))
+            ? loadSection("jellyfin/nextup/split", () => fetchJSON(`/api/jellyfin/nextup/split?tv_limit=${L.tv}&anime_limit=${L.an}`))
             : Promise.resolve({ tv_items: [], anime_items: [] }),
 
           flags.hasJellyfin && flags.prefs.show_sec_rem
@@ -1556,6 +1558,7 @@ const nREM = renderCards("sec-rem", remItems, "rem");
         setCount("#chip-sonarr", nSO);
         if (flags.hasAnime) setCount("#chip-nextup-anime", nAN);
 setCount("#chip-rem", nREM);
+if (remaining.partial) document.querySelector("#chip-rem")?.append(" (partial)");
         setCount("#chip-latest-tv", nLTV);
         if (flags.hasAnime) setCount("#chip-latest-anime", nLTA);
         setCount("#chip-radarr-recent", nRR);

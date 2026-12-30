@@ -272,12 +272,58 @@ with tempfile.TemporaryDirectory() as folder:
                         _jellyfin_play_base=lambda:'https://example.invalid',
                         get_next_up=lambda **kw:dict(Items=[episode('next')])), patch('requests.get',side_effect=fake_library):
         split = guest.get('/api/jellyfin/latest-unwatched-split?tv_limit=1&anime_limit=10').json
-        assert [r['series_id'] for r in split['anime_items']] == ['pack']+[str(i) for i in range(9)]
-        assert split['anime_items'][0]['unwatched_count'] == 510
+        assert [r['series_id'] for r in split['anime_items']] == ['next','pack']+[str(i) for i in range(8)]
+        assert split['anime_items'][1]['unwatched_count'] == 510
         assert split['tv_count'] == 1
         assert ('fake/Users/viewer/Items',500) in calls
         assert not any('/Shows/9/' in url for url,_ in calls)
         with patch.object(routes_dashboard,'_user_setting',return_value='3'):
             assert guest.get('/api/jellyfin/latest-unwatched-split?tv_limit=1').json['anime_count']==3
-        assert guest.get('/api/jellyfin/latest-unwatched-split?anime_limit=30').json['anime_count']==16
+        assert guest.get('/api/jellyfin/latest-unwatched-split?anime_limit=30').json['anime_count']==17
     print('Passed Latest Unwatched paging, series counts, suppression and anime limits')
+
+    def row_page(base,key,path,params,timeout):
+        if params.get('Filters') == 'IsPlayed':
+            assert path == '/Users/viewer/Items' and params['Limit'] == 1
+            sid = params['ParentId']
+            if sid == 'untouched':
+                return dict(Items=[])
+            return dict(Items=[dict(SeriesId=sid,UserData=dict(Played=sid!='resumed'))])
+        if path.endswith('/Items'):
+            batch = [dict(Id=s, Name=s, UserData=dict(PlayedPercentage=10,UnplayedItemCount=3))
+                     for s in ('hidden','long','other','done')]
+        else:
+            sid = path.split('/')[-2]
+            assert sid != 'hidden'
+            batch = [dict(Id=str(i), ParentIndexNumber=1+i//10,IndexNumber=1+i%10,Name='Ep',
+                          UserData=dict(Played=(i<10 or sid=='done') and sid not in ('untouched','resumed'),
+                                        PlaybackPositionTicks=100 if sid=='resumed' else 0))
+                     for i in range(510 if sid=='long' else 15)]
+        i=params['StartIndex']
+        return dict(Items=batch[i:i+500],TotalRecordCount=len(batch))
+    pilots=[episode('untouched'),episode('resumed')]
+    hints=pilots+[dict(Id='14',SeriesId='other',Path='/TV/a')]
+    split_hints=pilots+[dict(Id='14',SeriesId='other',Path='/TV/a'),
+           dict(Id='a',SeriesId='a',Path='/Anime/a'),dict(Id='b',SeriesId='b',Path='/Anime/b')]
+    with patch.multiple(routes_dashboard,_cfg=lambda k,*a:'/Anime/' if k=='anime_paths' else 'fake',
+                        _jf_get=row_page,find_user_id_by_name=lambda name:'viewer',_get_state_all=lambda uid:state,
+                        _jellyfin_play_base=lambda:'https://example.invalid',
+                        get_next_up=lambda **kw:dict(Items=hints)):
+        data=guest.get('/api/jellyfin/series-remaining?limit=120').json
+        assert not data['partial'] and data['count']==2, data
+        first,second=data['items']
+        assert first['remaining_episodes']==500 and first['series_total_episodes']==510
+        assert first['remaining_pct']==98.04 and first['season_total_episodes']==10
+        assert first['next_item_id']=='10' and second['next_item_id']=='14'
+        assert guest.get('/api/jellyfin/series-remaining?limit=1').json['items']==[first]
+        hints = split_hints
+        split=guest.get('/api/jellyfin/nextup/split?tv_limit=2&anime_limit=1').json
+        assert len(split['tv'])==len(split['anime'])==1
+        assert split['anime'][0]['item_id']=='a' and not split['partial']
+        print('Passed untouched and resumed pilot exclusions, eligible suggestions and limit backfill')
+    from app.clients import jellyfin as jf_rows
+    with patch.object(jf_rows,'_get',side_effect=lambda url,params,timeout:dict(
+             Items=[dict(Id=str(i)) for i in range(int(params['StartIndex']),min(201,int(params['StartIndex'])+200))],
+             TotalRecordCount=201)):
+        assert len(jf_rows._nextup_raw('viewer'))==201
+    print('Passed whole-series progress, fallback, season counts, suppression, sorting and Next Up paging')

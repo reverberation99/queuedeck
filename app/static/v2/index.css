@@ -1983,3 +1983,7 @@ border-radius:10px;
     0 14px 30px rgba(0,0,0,.28);
 }
 
+
+/* Keep series progress aligned above the controls when titles wrap. */
+#sec-rem .card-body { flex-grow: 1; }
+#sec-rem .card-body > .bar { margin-top: auto; flex-shrink: 0; }

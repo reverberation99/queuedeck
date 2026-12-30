@@ -82,10 +82,10 @@ function render(id, items, opts={}){
   el.innerHTML = arr.map(it => {
     const img = qdWebUrl(qdImageForItem(it));
     const series = qdSeriesForItem(it);
-    const title = qdTitleForItem(it);
-    const meta = qdMetaForItem(it);
+    const title = id === "remainingRow" ? (it.next_title || "Next episode") : qdTitleForItem(it);
+    const meta = id === "remainingRow" && typeof it.series_progress_pct === "number" ? `${it.remaining_episodes}/${it.series_total_episodes} left • ${+it.series_progress_pct.toFixed(1)}% watched • ${qdMetaForItem(it)}` : qdMetaForItem(it);
     const href = qdWebUrl(qdLinkForItem(it), "#");
-    const pct = Number(it.progress_percent || it.progress || 0);
+    const pct = Number((id === "remainingRow" ? it.series_progress_pct : it.progress_percent) ?? it.progress ?? 0);
 
     return `
       <a class="card" href="${href}">
@@ -119,6 +119,8 @@ async function fetchJson(url, fallback={}){
 
 async function load(){
   try{
+    const cfg = await fetchJson("/settings/api", {});
+    const cap = (name, fallback, max=120) => Math.max(1, Math.min(max, Math.trunc(Number(cfg?.["limit_"+name])) || fallback));
     const [
       cw,
       next,
@@ -130,15 +132,15 @@ async function load(){
       upcomingMissingMovies,
       requested,
     ] = await Promise.all([
-      fetchJson("/api/jellyfin/continue-watching", {}),
-      fetchJson("/api/jellyfin/nextup/split", {}),
-      fetchJson("/api/jellyfin/series-remaining", {}),
-      fetchJson("/api/jellyfin/latest-unwatched-split?tv_limit=20", {}),
-      fetchJson("/api/sonarr/upcoming?limit=20", {}),
-      fetchJson("/api/sonarr/missing?limit=20", {}),
-      fetchJson("/api/radarr/recent-unwatched?limit=20", {}),
-      fetchJson("/api/radarr/upcoming-missing?limit=20", {}),
-      fetchJson("/api/seerr/my-requests?take=20", {}),
+      fetchJson(`/api/jellyfin/continue-watching?limit=${cap("continue_watching",12)}`, {}),
+      fetchJson(`/api/jellyfin/nextup/split?tv_limit=${cap("nextup_tv",60)}&anime_limit=${cap("nextup_anime",60)}`, {}),
+      fetchJson(`/api/jellyfin/series-remaining?limit=${cap("series_remaining",30)}`, {}),
+      fetchJson(`/api/jellyfin/latest-unwatched-split?tv_limit=${cap("latest_unwatched_tv",10)}&anime_limit=${cap("latest_unwatched_anime",10)}`, {}),
+      fetchJson(`/api/sonarr/upcoming?days=14&limit=${cap("sonarr_upcoming",60)}`, {}),
+      fetchJson(`/api/sonarr/missing?days=14&limit=${cap("sonarr_missing",60)}`, {}),
+      fetchJson(`/api/radarr/recent-unwatched?limit=${cap("radarr_recent",10)}`, {}),
+      fetchJson("/api/radarr/upcoming-missing?days=365&limit=120", {}),
+      fetchJson(`/api/seerr/my-requests?take=${cap("seerr_requests",10,40)}`, {}),
     ]);
 
     const cwItems = qdArray(cw, "items", "Items");
@@ -156,11 +158,13 @@ async function load(){
     const upcomingMissingTv = [...missingTv, ...upcomingTv];
     const latestMovieItems = qdArray(latestMovies, "items", "Items");
     
-const upcomingMissingMovieItems =
-  upcomingMissingMovies?.items ||
-  upcomingMissingMovies?.movies ||
-  upcomingMissingMovies?.results ||
-  [];
+    const movies = qdArray(upcomingMissingMovies, "items", "movies", "results");
+    const now = Date.now();
+    const date = m => Date.parse(m.release_date || m.releaseDate || m.digitalRelease || m.physicalRelease || m.inCinemas);
+    const upcomingMissingMovieItems = [
+      ...movies.filter(m => date(m) <= now).slice(0,cap("radarr_missing",15)),
+      ...movies.filter(m => date(m) > now).slice(0,cap("radarr_upcoming",15))
+    ];
 
     const latestAnimeItems = qdArray(latestSplit, "anime_items", "anime");
     
@@ -174,7 +178,7 @@ const requestedItems =
     render("cwRow", cwItems, { showProgress: true });
     render("nextTvRow", nextTvItems);
     render("nextAnimeRow", nextAnimeItems);
-    render("remainingRow", remainingItems);
+    render("remainingRow", remainingItems, { showProgress: true });
     render("latestUnwatchedSeriesRow", latestUnwatchedSeriesItems);
     render("upcomingMissingTvRow", upcomingMissingTv);
     render("latestMoviesRow", latestMovieItems);

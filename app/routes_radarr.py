@@ -40,7 +40,7 @@ def api_radarr_recent_unwatched():
     """
     try:
         limit = int(request.args.get("limit", "10"))
-        limit = max(1, min(limit, 50))
+        limit = max(1, min(limit, 120))
 
         if not _user_setting("jellyfin_url") or not _user_setting("jellyfin_api_key") or not _user_setting("jellyfin_user"):
             return jsonify(

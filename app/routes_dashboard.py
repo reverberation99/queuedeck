@@ -15,7 +15,6 @@ from .models_settings import get_user_setting_scoped
 from .clients.jellyfin import (
     get_next_up,
     find_user_id_by_name,
-    get_series_remaining_from_nextup,
 )
 
 from .clients.sonarr import get_upcoming, get_calendar, get_series_slug_map, get_queue
@@ -203,103 +202,94 @@ def _jf_get(base: str, api_key: str, path: str, params: dict | None = None, time
     return r.json() or {}
 
 
-def _season_progress_for_series(base: str, api_key: str, user_id: str, series_id: str):
-    """
-    Returns:
-      {
-        "season_number": int|None,
-        "next_episode_number": int|None,
-        "season_watched_episodes": int|None,
-        "season_total_episodes": int|None,
-        "season_progress_pct": int|None
-      }
-    Uses Jellyfin:
-      /Shows/NextUp?UserId=..&SeriesId=..&Limit=1
-      /Shows/{SeriesId}/Episodes?UserId=..&SeasonId=..
-    """
+def _remaining_cards(base, key, uid, limit, blocked):
+    deadline = time.monotonic() + 10
+    partial = False
+
+    def pages(path, **params):
+        result = []
+        seen = set()
+        for _ in range(40):
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError()
+            data = _jf_get(base, key, path, dict(params, StartIndex=len(result), Limit=500,
+                           EnableTotalRecordCount="true", EnableUserData="true", Fields="UserData,ImageTags"),
+                           timeout=min(left, 5))
+            batch = data.get("Items") or []
+            if not batch:
+                if len(result) < int(data.get("TotalRecordCount") or 0):
+                    raise ValueError("Incomplete page")
+                return result
+            for item in batch:
+                if not item.get("Id") or item["Id"] in seen:
+                    raise ValueError("Duplicate or missing item ID")
+                seen.add(item["Id"])
+            result.extend(batch)
+            if len(result) == data.get("TotalRecordCount"):
+                return result
+        raise ValueError("Paging bound reached")
+
+    # Keep Jellyfin's suggested episode when possible, even for out-of-order viewing.
     try:
-        nextup = _jf_get(
-            base, api_key, "/Shows/NextUp",
-            params={"UserId": user_id, "SeriesId": series_id, "Limit": 1, "Fields": "UserData"},
-            timeout=20,
-        )
-        items = (nextup.get("Items") or [])
-        if not items:
-            return {}
-
-        ep = items[0]
-        season_id = str(ep.get("SeasonId") or "").strip()
-        season_number = ep.get("ParentIndexNumber")
-        next_episode_number = ep.get("IndexNumber")
-
-        if not season_id:
-            return {}
-
-        eps = _jf_get(
-            base, api_key, f"/Shows/{series_id}/Episodes",
-            params={"UserId": user_id, "SeasonId": season_id, "Fields": "UserData", "Limit": 400},
-            timeout=25,
-        )
-        ep_items = (eps.get("Items") or [])
-        total = len(ep_items)
-        watched = 0
-        for e in ep_items:
-            ud = e.get("UserData") or {}
-            if ud.get("Played") is True:
-                watched += 1
-
-        pct = None
-        if total > 0:
-            pct = int(round((watched / float(total)) * 100))
-
-        return {
-            "season_number": season_number,
-            "next_episode_number": next_episode_number,
-            "season_watched_episodes": watched,
-            "season_total_episodes": total,
-            "season_progress_pct": pct,
-        }
-    except Exception:
-        return {}
-
-
-def _series_progress_for_series(base: str, api_key: str, user_id: str, series_id: str):
-    """
-    Series-wide progress (all seasons).
-    Uses Jellyfin:
-      /Shows/{SeriesId}/Episodes?UserId=..  (NO SeasonId)
-    Returns:
-      {
-        "series_watched_episodes": int|None,
-        "series_total_episodes": int|None,
-        "series_progress_pct": int|None
-      }
-    """
+        suggested = {e["SeriesId"]: e for e in get_next_up(limit=250)["Items"] if e.get("SeriesId")}
+    except (requests.RequestException, RuntimeError, ValueError):
+        suggested = {}
+        partial = True
+    by_id = {sid: {} for sid in suggested}
     try:
-        eps = _jf_get(
-            base, api_key, f"/Shows/{series_id}/Episodes",
-            params={"UserId": user_id, "Fields": "UserData", "Limit": 400},
-            timeout=35,
-        )
-        ep_items = (eps.get("Items") or [])
-        total = len(ep_items)
-        watched = 0
-        for e in ep_items:
-            ud = e.get("UserData") or {}
-            if ud.get("Played") is True:
-                watched += 1
+        shows = pages(f"/Users/{uid}/Items", Recursive="true", IncludeItemTypes="Series")
+        for show in shows:
+            ud = show.get("UserData") or {}
+            pct = float(ud.get("PlayedPercentage") or 0)
+            if show["Id"] in suggested or (0 < pct < 100 and ud.get("UnplayedItemCount") != 0):
+                by_id[show["Id"]] = show
+    except (requests.RequestException, TimeoutError, ValueError):
+        partial = True
 
-        pct = None
-        if total > 0:
-            pct = int(round((watched / float(total)) * 100))
-
-        return {
-            "series_watched_episodes": watched,
-            "series_total_episodes": total,
-            "series_progress_pct": pct,
-        }
-    except Exception:
-        return {}
+    cards = []
+    play = _jellyfin_play_base()
+    for sid, show in by_id.items():
+        if sid in blocked:
+            continue
+        if time.monotonic() >= deadline:
+            partial = True
+            break
+        try:
+            eps = pages(f"/Shows/{sid}/Episodes", UserId=uid, IsMissing="false")
+        except (requests.RequestException, TimeoutError, ValueError):
+            partial = True
+            continue
+        eps = [e for e in eps if not e.get("IsMissing") and e.get("LocationType") != "Virtual"]
+        if any((e.get("UserData") or {}).get("Played") is None for e in eps):
+            partial = True
+            continue
+        unplayed = [e for e in eps if not e["UserData"]["Played"]]
+        if not unplayed:
+            continue
+        hint = suggested.get(sid, {})
+        # A suggestion or resume position alone does not establish a completed episode.
+        if len(eps) == len(unplayed):
+            continue
+        ep = next((e for e in unplayed if e["Id"] == hint.get("Id")), None)
+        if ep is None:
+            ep = next((e for e in unplayed if e.get("ParentIndexNumber") != 0), unplayed[0])
+        season = ep.get("ParentIndexNumber")
+        group = [e for e in eps if season is not None and e.get("ParentIndexNumber") == season]
+        tag = (show.get("ImageTags") or {}).get("Primary") or hint.get("SeriesPrimaryImageTag")
+        image = f"/img/jellyfin/series/{sid}?tag={tag}" if tag else f"/img/jellyfin/primary/{ep['Id']}"
+        pct = 100 * len(unplayed) / len(eps)
+        cards.append(dict(series_id=sid, series=show.get("Name") or ep.get("SeriesName") or hint.get("SeriesName"),
+                          next_item_id=ep["Id"], next_title=ep.get("Name"), episode=ep.get("IndexNumber"),
+                          season=f"Season {season}" if season is not None else ep.get("SeasonName"),
+                          season_number=season, season_total_episodes=len(group),
+                          season_watched_episodes=sum(bool(e["UserData"]["Played"]) for e in group),
+                          remaining_episodes=len(unplayed), series_total_episodes=len(eps),
+                          series_watched_episodes=len(eps)-len(unplayed), series_progress_pct=round(100-pct, 2),
+                          remaining_pct=round(pct, 2), primary_image_url=image,
+                          jellyfin_web_url=f"{play}/web/index.html#!/details?id={ep['Id']}"))
+    cards.sort(key=lambda c: -c["remaining_episodes"])
+    return cards[:limit], partial
 
 
 # --------------------------------------------------
@@ -403,7 +393,7 @@ def api_jellyfin_active_sessions():
 def api_jellyfin_continue_watching():
     try:
         limit = int(request.args.get("limit", "12"))
-        limit = max(1, min(limit, 100))
+        limit = max(1, min(limit, 120))
 
         base = _cfg("jellyfin_url", "JELLYFIN_URL").rstrip("/")
         api_key = _cfg("jellyfin_api_key", "JELLYFIN_API_KEY")
@@ -495,7 +485,11 @@ def api_jellyfin_nextup_split():
                 },
             )
 
-        data = get_next_up(limit=limit)
+        tv_cap = max(1, min(120, int(request.args.get("tv_limit", limit))))
+        anime_cap = max(1, min(120, int(request.args.get("anime_limit", limit))))
+        suppressed = {r["item_id"] for r in _get_state_all(_current_user_id()).values()
+                      if r["kind"] == "jellyfin_episode" and (r["hidden"] or r["snooze_until"] > time.time())}
+        data = get_next_up(limit=250)
         items = data.get("Items", []) or []
 
         raw_paths = _cfg("anime_paths", "ANIME_PATHS", "")
@@ -508,6 +502,11 @@ def api_jellyfin_nextup_split():
         hide_future = _hide_future_nextup_for_hidden_series_enabled()
         hidden_series_ids, hidden_series_title_keys = _hidden_series_matchers_for_nextup() if hide_future else (set(), set())
 
+        base = _cfg("jellyfin_url", "JELLYFIN_URL").rstrip("/")
+        key = _cfg("jellyfin_api_key", "JELLYFIN_API_KEY")
+        viewer = find_user_id_by_name(_cfg("jellyfin_user", "JELLYFIN_USER")) if items else None
+        deadline = time.monotonic() + 8
+        partial = False
         for it in items:
             p = it.get("Path") or ""
             is_anime = any(p.startswith(ap) for ap in anime_paths)
@@ -515,10 +514,31 @@ def api_jellyfin_nextup_split():
             series_name = str(it.get("SeriesName") or "").strip()
             series_id = str(it.get("SeriesId") or "").strip()
 
+            if it.get("Id") in suppressed or len(anime if is_anime else tv) >= (anime_cap if is_anime else tv_cap):
+                continue
             if hide_future and not is_anime:
                 series_name_key = series_name.lower()
                 if (series_id and series_id in hidden_series_ids) or (series_name_key and series_name_key in hidden_series_title_keys):
                     continue
+
+            if not series_id or (it.get("UserData") or {}).get("Played"):
+                continue
+            # Ask for just one completed episode belonging to this viewer and show.
+            budget = deadline - time.monotonic()
+            if budget <= 0:
+                partial = True
+                break
+            try:
+                history = _jf_get(base, key, f"/Users/{viewer}/Items", dict(
+                    ParentId=series_id, Recursive="true", IncludeItemTypes="Episode",
+                    Filters="IsPlayed", IsMissing="false", EnableUserData="true",
+                    EnableTotalRecordCount="false", Limit=1), timeout=min(3, budget))
+            except (requests.RequestException, ValueError):
+                partial = True
+                continue
+            if not any(e.get("SeriesId") == series_id and (e.get("UserData") or {}).get("Played") is True
+                       for e in history.get("Items") or []):
+                continue
 
             ud = it.get("UserData") or {}
             primary_tag = (it.get("ImageTags") or {}).get("Primary")
@@ -549,6 +569,7 @@ def api_jellyfin_nextup_split():
             anime=anime,
             tv=tv,
             all=(anime + tv),
+            partial=partial,
             meta={
                 "total": len(anime) + len(tv),
                 "anime": len(anime),
@@ -570,61 +591,18 @@ def api_jellyfin_nextup_split():
 def api_jellyfin_series_remaining():
     try:
         limit = int(request.args.get("limit", "30"))
-        limit = max(1, min(limit, 80))
+        limit = max(1, min(limit, 120))
 
         if not _cfg("jellyfin_url", "JELLYFIN_URL") or not _cfg("jellyfin_api_key", "JELLYFIN_API_KEY") or not _cfg("jellyfin_user", "JELLYFIN_USER"):
             return jsonify(count=0, items=[])
 
-        # ✅ IMPORTANT: this is your function’s real signature
-        items = get_series_remaining_from_nextup(
-            limit_series=limit,
-            nextup_limit=250
-        )
-
-        # Enrich with season progress (safe: if anything fails, items still return)
-        base = _cfg("jellyfin_url", "JELLYFIN_URL").rstrip("/")
-        api_key = _cfg("jellyfin_api_key", "JELLYFIN_API_KEY")
-        username = _cfg("jellyfin_user", "JELLYFIN_USER")
-
-        if base and api_key and username:
-            user_id = find_user_id_by_name(username)
-
-            enriched = []
-            for it in items:
-                try:
-                    # try common keys, depending on what your client returns
-                    series_id = (
-                        it.get("series_id")
-                        or it.get("SeriesId")
-                        or it.get("id")
-                        or it.get("item_id")
-                    )
-                    series_id = str(series_id or "").strip()
-
-                    if not series_id:
-                        enriched.append(it)
-                        continue
-
-                    prog = _season_progress_for_series(base, api_key, user_id, series_id)
-
-                    series_prog = _series_progress_for_series(base, api_key, user_id, series_id)
-                    # don’t stomp existing keys; just add new ones
-                    out = dict(it)
-                    for k, v in prog.items():
-                        if k not in out or out.get(k) in (None, "", 0):
-                            out[k] = v
-
-                    for k, v in series_prog.items():
-                        if k not in out or out.get(k) in (None, "", 0):
-                            out[k] = v
-
-                    enriched.append(out)
-                except Exception:
-                    enriched.append(it)
-
-            items = enriched
-
-        return jsonify(count=len(items), items=items)
+        blocked = {r["item_id"] for r in _get_state_all(_current_user_id()).values()
+                   if r["kind"] == "remaining_series" and (r["hidden"] or r["snooze_until"] > time.time())}
+        items, partial = _remaining_cards(_cfg("jellyfin_url", "JELLYFIN_URL").rstrip("/"),
+                                          _cfg("jellyfin_api_key", "JELLYFIN_API_KEY"),
+                                          find_user_id_by_name(_cfg("jellyfin_user", "JELLYFIN_USER")),
+                                          limit, blocked)
+        return jsonify(count=len(items), items=items, partial=partial)
 
     except Exception as e:
         return jsonify(error=public_error(e)), 500
@@ -677,12 +655,7 @@ def _latest_unwatched_series_split(tv_limit: int = 10, anime_limit: int = 10):
     seen = {str(row['item_id']) for row in state.values()
             if row['kind'] in ('remaining_series', 'jellyfin_series')
             and (row['hidden'] or row['snooze_until'] > now)}
-    try:
-        for ep in (get_next_up(limit=250) or {}).get('Items') or []:
-            seen.add(str(ep.get('SeriesId') or ep.get('ParentId') or ''))
-    except (requests.RequestException, RuntimeError, ValueError):
-        pass
-
+    # Next Up can include untouched pilots. Verify playback in unstarted_count instead.
     deadline = time.monotonic() + 10
     play_base = _jellyfin_play_base()
 

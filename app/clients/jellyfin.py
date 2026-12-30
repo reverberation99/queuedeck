@@ -187,16 +187,30 @@ def find_user_id_by_name(username: str, base_url: str = "", api_key: str = "") -
 
 def _nextup_raw(user_id: str, limit: int = 200) -> List[Dict[str, Any]]:
     base = _base()
-    data = _get(
-        f"{base}/Shows/NextUp",
-        params={
-            "UserId": user_id,
-            "Limit": str(limit),
-            "Fields": "PrimaryImageAspectRatio,ImageTags,Path,UserData,DateCreated,PremiereDate",
-        },
-        timeout=25,
-    )
-    return _items_from(data)
+    rows = []
+    seen = set()
+    deadline = time.monotonic() + 5
+    for _ in range(20):
+        if time.monotonic() >= deadline:
+            break
+        try:
+            data = _get(f"{base}/Shows/NextUp", params={
+                "UserId": user_id, "Limit": str(limit), "StartIndex": str(len(rows)),
+                "EnableTotalRecordCount": "true",
+                "Fields": "PrimaryImageAspectRatio,ImageTags,Path,UserData,DateCreated,PremiereDate",
+            }, timeout=max(0.1, deadline-time.monotonic()))
+        except (requests.RequestException, ValueError):
+            if not rows:
+                raise
+            break
+        batch = _items_from(data)
+        if not batch or batch[0].get("Id") in seen:
+            break
+        seen.update(e.get("Id") for e in batch)
+        rows.extend(batch)
+        if isinstance(data, dict) and len(rows) == data.get("TotalRecordCount"):
+            break
+    return rows
 
 
 def _mytv_series_list(user_id: str, view_id: str, limit: int = 500) -> List[Dict[str, Any]]:
@@ -241,7 +255,7 @@ def get_next_up(limit: int = 60) -> Dict[str, Any]:
     user_id = find_user_id_by_name(_username())
     view_id = _mytv_view_id()
 
-    ck = f"jf_nextup_merged:{user_id}:{limit}:{view_id}"
+    ck = f"jf_nextup_merged:{_base()}:{user_id}:{limit}:{view_id}"
     cached = _cache_get(ck)
     if cached is not None:
         return {"Items": cached}
@@ -256,11 +270,15 @@ def get_next_up(limit: int = 60) -> Dict[str, Any]:
     if view_id:
         try:
             series_items = _mytv_series_list(user_id, view_id, limit=500)
+            existing = {e.get("SeriesId") for e in merged}
             for s in series_items:
                 sid = s.get("Id")
-                if not sid:
+                if not sid or sid in existing:
                     continue
-                ep = _nextup_for_series(user_id, sid)
+                try:
+                    ep = _nextup_for_series(user_id, sid)
+                except (requests.RequestException, ValueError):
+                    break
                 if ep:
                     merged.append(ep)
         except Exception:
