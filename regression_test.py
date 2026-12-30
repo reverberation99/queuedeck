@@ -327,3 +327,35 @@ with tempfile.TemporaryDirectory() as folder:
              TotalRecordCount=201)):
         assert len(jf_rows._nextup_raw('viewer'))==201
     print('Passed whole-series progress, fallback, season counts, suppression, sorting and Next Up paging')
+
+    from app.clients import jellyfin as extra_jf
+    stick = dict(episode('stick',10,False),ParentIndexNumber=2,SeriesName='Stick')
+    available = [dict(stick,Id='later-ep',IndexNumber=11),dict(stick,Id='played',IndexNumber=9,UserData={'Played':True}),
+                 dict(stick,Id='missing',IndexNumber=8,IsMissing=True),stick]
+    def extra_page(url,params,timeout):
+        assert params['ParentId']=='mytv' and params['Filters']=='IsUnplayed'
+        start=params['StartIndex']
+        return dict(Items=available[start:start+2] if 'viewer' in url else [],
+                    TotalRecordCount=len(available))
+    def latest_extra(url,params,**kwargs):
+        rows = [stick,episode('untouched',1,False)] if url.endswith('/Items') else [episode('untouched',1,False)]
+        return Mock(json=lambda:dict(Items=rows,TotalRecordCount=len(rows)))
+    with patch.multiple(extra_jf,_base=lambda:'http://example.invalid',_username=lambda:'test',
+                        find_user_id_by_name=lambda name:'viewer',_mytv_view_id=lambda:'mytv',
+                        _get=extra_page,_nextup_raw=lambda *a,**kw:[episode('untouched',1,False)]),          patch.multiple(routes_dashboard,_cfg=lambda k,*a:'/Anime/' if k=='anime_paths' else 'fake',
+                        _jf_get=lambda *a,**kw:dict(Items=[]), find_user_id_by_name=lambda name:'viewer',
+                        _get_state_all=lambda uid:{},_jellyfin_play_base=lambda:'https://example.invalid'),          patch('requests.get',side_effect=latest_extra):
+        extra_jf.clear_nextup_cache()
+        assert not extra_jf.additional_tv_episodes('another')
+        for upstream in ([],[stick]):
+            extra_jf.clear_nextup_cache()
+            with patch.object(extra_jf,'_nextup_raw',return_value=upstream+[episode('untouched',1,False)]):
+                split=guest.get('/api/jellyfin/nextup/split').json
+                assert [e['item_id'] for e in split['tv']]==[stick['Id']] and not split['anime']
+        latest=guest.get('/api/jellyfin/latest-unwatched-split?tv_limit=1&anime_limit=0').json
+        assert [s['series_id'] for s in latest['tv_items']]==['untouched']
+        with patch.object(extra_jf,'_mytv_view_id',return_value=''):
+            assert not guest.get('/api/jellyfin/nextup/split').json['tv']
+            assert not extra_jf.additional_tv_episodes('viewer')
+        extra_jf.clear_nextup_cache()
+    print('Passed watch-and-delete TV, paging, duplicate suggestions, viewer isolation and latest backfill')

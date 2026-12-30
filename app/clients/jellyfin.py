@@ -213,38 +213,63 @@ def _nextup_raw(user_id: str, limit: int = 200) -> List[Dict[str, Any]]:
     return rows
 
 
-def _mytv_series_list(user_id: str, view_id: str, limit: int = 500) -> List[Dict[str, Any]]:
-    if not view_id:
-        return []
+def additional_tv_episodes(user_id: str) -> dict:
+    """One available, unplayed episode per series in this viewer's extra TV view."""
+    view = _mytv_view_id()
+    if not view or not user_id:
+        return {}
     base = _base()
-    data = _get(
-        f"{base}/Users/{user_id}/Items",
-        params={
-            "ParentId": view_id,
-            "IncludeItemTypes": "Series",
-            "Recursive": "true",
-            "Limit": str(limit),
-            "Fields": "Path",
-        },
-        timeout=30,
-    )
-    return _items_from(data)
+    ck = f"jf_extra_tv:{base}:{user_id}:{view}"
+    cached = _cache_get(ck)
+    if cached is not None:
+        return cached
 
+    picked = {}
+    offset = 0
+    previous = set()
+    deadline = time.monotonic() + 4
 
-def _nextup_for_series(user_id: str, series_id: str) -> Optional[Dict[str, Any]]:
-    base = _base()
-    data = _get(
-        f"{base}/Shows/NextUp",
-        params={
-            "UserId": user_id,
-            "SeriesId": series_id,
-            "Limit": "1",
-            "Fields": "PrimaryImageAspectRatio,ImageTags,Path,UserData,DateCreated,PremiereDate",
-        },
-        timeout=25,
-    )
-    items = _items_from(data)
-    return items[0] if items else None
+    def rank(ep):
+        season, number = ep.get("ParentIndexNumber"), ep.get("IndexNumber")
+        return (season == 0, season if isinstance(season, int) else 10**9,
+                number if isinstance(number, int) else 10**9)
+
+    try:
+        for _ in range(40):
+            budget = deadline - time.monotonic()
+            if budget <= 0:
+                return picked
+            data = _get(f"{base}/Users/{user_id}/Items", params={
+                "ParentId": view, "Recursive": "true", "IncludeItemTypes": "Episode",
+                "Filters": "IsUnplayed", "IsMissing": "false", "EnableUserData": "true",
+                "Fields": "Path,UserData,ImageTags,DateCreated,PremiereDate",
+                "SortBy": "DateCreated,SortName", "SortOrder": "Descending",
+                "EnableTotalRecordCount": "true", "StartIndex": offset, "Limit": 500,
+            }, timeout=budget)
+            batch = _items_from(data)
+            if not batch:
+                break
+            marker = batch[0].get("Id")
+            if marker in previous:
+                return picked
+            previous.add(marker)
+            for ep in batch:
+                sid = ep.get("SeriesId")
+                if (not sid or not ep.get("Id") or ep.get("IsMissing") or
+                        ep.get("LocationType") == "Virtual" or (ep.get("UserData") or {}).get("Played")):
+                    continue
+                if sid not in picked or rank(ep) < rank(picked[sid]):
+                    picked[sid] = ep
+            offset += len(batch)
+            total = int(data.get("TotalRecordCount") or 0) if isinstance(data, dict) else 0
+            if (total and offset >= total) or (not total and len(batch) < 500):
+                break
+        else:
+            return picked
+    except (requests.RequestException, ValueError, TypeError, RuntimeError):
+        return picked
+    _cache_set(ck, picked, ttl=15)
+    return picked
 
 
 def get_next_up(limit: int = 60) -> Dict[str, Any]:
@@ -268,21 +293,9 @@ def get_next_up(limit: int = 60) -> Dict[str, Any]:
         pass
 
     if view_id:
-        try:
-            series_items = _mytv_series_list(user_id, view_id, limit=500)
-            existing = {e.get("SeriesId") for e in merged}
-            for s in series_items:
-                sid = s.get("Id")
-                if not sid or sid in existing:
-                    continue
-                try:
-                    ep = _nextup_for_series(user_id, sid)
-                except (requests.RequestException, ValueError):
-                    break
-                if ep:
-                    merged.append(ep)
-        except Exception:
-            pass
+        # Preserve the exception even when Jellyfin also suggests the same series.
+        extra = additional_tv_episodes(user_id)
+        merged = [dict(ep, _qd_extra_tv=True) for ep in extra.values()] + merged
 
     by_series: Dict[str, Dict[str, Any]] = OrderedDict()
     for ep in merged:
@@ -301,7 +314,7 @@ def get_next_up(limit: int = 60) -> Dict[str, Any]:
 # Cache invalidation
 # ----------------------------
 def clear_nextup_cache():
-    keys = [k for k in list(_cache.keys()) if k.startswith("jf_nextup_merged:")]
+    keys = [k for k in list(_cache.keys()) if k.startswith(("jf_nextup_merged:", "jf_extra_tv:"))]
     for k in keys:
         _cache.pop(k, None)
 
