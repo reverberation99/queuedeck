@@ -1,3 +1,4 @@
+from app.clients.sonarr_calendar import calendar_rows
 from app.diagnostics import event, public_error
 import os
 import requests
@@ -113,8 +114,7 @@ def _safe_sonarr_calendar(start_date: str, end_date: str) -> list[dict]:
         return []
 
     try:
-        r = requests.get(
-            f"{base}/api/v3/calendar",
+        data = calendar_rows(base,
             headers={"X-Api-Key": api_key},
             params={
                 "start": start_date,
@@ -124,8 +124,6 @@ def _safe_sonarr_calendar(start_date: str, end_date: str) -> list[dict]:
             },
             timeout=25,
         )
-        r.raise_for_status()
-        data = r.json() or []
         return data if isinstance(data, list) else []
     except Exception:
         event("watchlist-tv request failed", warning=True)

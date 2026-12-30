@@ -1,3 +1,4 @@
+from app.clients.sonarr_calendar import calendar_rows
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape as xml_escape
 
@@ -393,14 +394,11 @@ def _build_airing_tonight_missing_for_user(user_id: int, limit: int):
     end_date = (now + timedelta(days=14)).date().isoformat()
 
     try:
-        cal_resp = requests.get(
-            f"{sonarr_url}/api/v3/calendar",
+        cal_rows = calendar_rows(sonarr_url,
             headers=headers,
             params={"start": start_date, "end": end_date, "includeSeries": "true"},
             timeout=30,
         )
-        cal_resp.raise_for_status()
-        cal_rows = cal_resp.json() or []
     except Exception:
         cal_rows = []
 

@@ -327,3 +327,37 @@ with tempfile.TemporaryDirectory() as folder:
              TotalRecordCount=201)):
         assert len(jf_rows._nextup_raw('viewer'))==201
     print('Passed whole-series progress, fallback, season counts, suppression, sorting and Next Up paging')
+
+    from app.clients.sonarr_calendar import calendar_rows
+    from unittest.mock import Mock
+    for mode, server, version in [('v3','5','v3'),('auto','4','v3'),('auto','5','v5'),('v5','5','v5')]:
+        with patch.dict(os.environ, QD_SONARR_CALENDAR_API=mode), patch('requests.get') as fetch:
+            for flag in ('true','false'):
+                fetch.reset_mock()
+                fetch.side_effect = ([Mock(status_code=200,json=lambda:dict(version=server+'.0'))]
+                                     if mode=='auto' else []) + [Mock(status_code=200,json=lambda:[])]
+                assert calendar_rows('http://test/base/',{},dict(unmonitored=flag)) == []
+                assert fetch.call_args.args[0]=='http://test/base/api/'+version+'/calendar'
+                assert fetch.call_args.kwargs['params']=={('unmonitored' if version=='v3' else 'includeUnmonitored'):flag}
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='v5'), patch('requests.get') as fetch:
+        fetch.side_effect=[Mock(status_code=404),Mock(status_code=200,json=lambda:[{'id':7}])]
+        assert calendar_rows('http://test',{},dict(unmonitored='true'))==[{'id':7}]
+        assert fetch.call_args.kwargs['params']==dict(unmonitored='true')
+    print('Passed Sonarr calendar v3, v5, auto detection, empty calendar and fallback')
+
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='auto'), patch('requests.get') as fetch:
+        full = [{'id': i, 'series': {'title':'Show'}} for i in range(120)]
+        for incomplete in ([{'id': i} for i in range(120)], full[:119]+[{'series':{}}], full):
+            trace = []
+            fetch.reset_mock()
+            fetch.side_effect = [Mock(status_code=200,json=lambda:dict(version='5.0.0.3250')),
+                                 Mock(status_code=200,json=lambda:incomplete),
+                                 Mock(status_code=200,json=lambda:full)]
+            params = dict(includeSeries='true',includeEpisodeFile='true',unmonitored='true',start='2026-12-01')
+            assert calendar_rows('http://test',{},params,trace=trace)==full
+            assert fetch.call_count == (2 if incomplete==full else 3)
+            if incomplete!=full:
+                assert fetch.call_args.args[0]=='http://test/api/v3/calendar'
+                assert fetch.call_args.kwargs['params']==params
+                assert trace[-1]==('v3',120,120)
+    print('Passed v5 calendar full, partial and absent series metadata checks')

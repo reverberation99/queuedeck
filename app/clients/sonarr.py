@@ -1,3 +1,4 @@
+from .sonarr_calendar import calendar_rows
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -99,7 +100,7 @@ def get_upcoming(days: int = 7):
         "unmonitored": "false",
     }
 
-    return _sonarr_get("/api/v3/calendar", params=params)
+    return calendar_rows(_sonarr_base(), _sonarr_headers(), params)
 
 
 def get_calendar(start: str, end: str):
@@ -117,7 +118,7 @@ def get_calendar(start: str, end: str):
         "unmonitored": "false",
     }
 
-    return _sonarr_get("/api/v3/calendar", params=params)
+    return calendar_rows(_sonarr_base(), _sonarr_headers(), params)
 
 
 def get_queue(page_size: int = 200, *, complete=False):
