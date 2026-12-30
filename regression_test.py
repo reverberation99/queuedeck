@@ -543,3 +543,17 @@ with tempfile.TemporaryDirectory() as folder:
         assert [x['subtitle'] for x in watch_data['calendar']] == [
             'S02E02 • Second', 'S02E03 • Third', 'S02E04 • Fourth']
     print('Passed Watchlist next episode and distinct calendar entries across same-day and later airings')
+
+    # Verify the shipped default without relying on a lab environment override.
+    import requests as http22
+    for status, expected in [(Mock(status_code=200,json=lambda:dict(version='4.0')), 'v3'),
+                             (Mock(status_code=200,json=lambda:dict(version='5.0')), 'v5'),
+                             (http22.Timeout(), 'v3'), (Mock(status_code=503), 'v3')]:
+        with patch.dict(os.environ), patch('requests.get') as fetch:
+            os.environ.pop('QD_SONARR_CALENDAR_API', None)
+            fetch.side_effect = [status, Mock(status_code=200,json=lambda:[])]
+            assert calendar_rows('http://fixture/base', {}, {}) == []
+            assert [c.args[0] for c in fetch.call_args_list] == [
+                'http://fixture/base/api/v3/system/status',
+                'http://fixture/base/api/'+expected+'/calendar']
+    print('Passed default Sonarr 4 and 5 calendar selection and unavailable status fallback')

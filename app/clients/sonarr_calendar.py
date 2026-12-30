@@ -53,7 +53,7 @@ def _join(base, headers, rows, timeout, trace):
 
 
 def calendar_rows(base, headers, params, timeout=30, *, trace=None):
-    mode = os.getenv("QD_SONARR_CALENDAR_API", "v3").strip().lower()
+    mode = os.getenv("QD_SONARR_CALENDAR_API", "auto").strip().lower()
     base = base.rstrip("/")
     if mode == "auto":
         mode = "v3"
