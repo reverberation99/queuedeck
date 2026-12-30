@@ -20,6 +20,18 @@ with tempfile.TemporaryDirectory() as folder:
     for uid, client in enumerate((a, b), 1):
         assert client.post('/login', data=dict(username=('first','second')[uid-1],
                                               password='temporary-only')).status_code == 302
+    # Fresh admins can open Home with no global settings or only a personal connection.
+    assert a.get('/').status_code == 200
+    from app.models_settings import update_user_admin_settings
+    with app.app_context():
+        update_user_admin_settings(1, dict(sonarr_url="http://test.invalid", sonarr_api_key="fixture"))
+    assert a.get('/').status_code == 200
+    assert app.test_client().get('/').status_code == 302
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM user_admin_settings WHERE user_id=1")
+        db.commit()
+    print("Passed fresh admin Home, Sonarr-only Home and signed-out redirect")
     cases = [(1, '', False), (1, '?min_rating=9', False),
              (1, '?hide_owned_requested=1', True), (1, '?sort=for_you', False),
              (2, '', False)]
@@ -448,3 +460,35 @@ with tempfile.TemporaryDirectory() as folder:
             assert {e['episode_id']:e['finale_type'] for e in routes_dashboard._build_sonarr_missing_items()}=={1:'',2:'season'}
         details.assert_called_once_with(88)
     print('Passed calendar finale metadata, missing filters and queue-only fallback')
+
+    from app.clients import jellyfin as extra_jf
+    stick = dict(episode('stick',10,False),ParentIndexNumber=2,SeriesName='Stick')
+    available = [dict(stick,Id='later-ep',IndexNumber=11),dict(stick,Id='played',IndexNumber=9,UserData={'Played':True}),
+                 dict(stick,Id='missing',IndexNumber=8,IsMissing=True),stick]
+    def extra_page(url,params,timeout):
+        assert params['ParentId']=='mytv' and params['Filters']=='IsUnplayed'
+        start=params['StartIndex']
+        return dict(Items=available[start:start+2] if 'viewer' in url else [],
+                    TotalRecordCount=len(available))
+    def latest_extra(url,params,**kwargs):
+        rows = [stick,episode('untouched',1,False)] if url.endswith('/Items') else [episode('untouched',1,False)]
+        return Mock(json=lambda:dict(Items=rows,TotalRecordCount=len(rows)))
+    with patch.multiple(extra_jf,_base=lambda:'http://example.invalid',_username=lambda:'test',
+                        find_user_id_by_name=lambda name:'viewer',_mytv_view_id=lambda:'mytv',
+                        _get=extra_page,_nextup_raw=lambda *a,**kw:[episode('untouched',1,False)]),          patch.multiple(routes_dashboard,_cfg=lambda k,*a:'/Anime/' if k=='anime_paths' else 'fake',
+                        _jf_get=lambda *a,**kw:dict(Items=[]), find_user_id_by_name=lambda name:'viewer',
+                        _get_state_all=lambda uid:{},_jellyfin_play_base=lambda:'https://example.invalid'),          patch('requests.get',side_effect=latest_extra):
+        extra_jf.clear_nextup_cache()
+        assert not extra_jf.additional_tv_episodes('another')
+        for upstream in ([],[stick]):
+            extra_jf.clear_nextup_cache()
+            with patch.object(extra_jf,'_nextup_raw',return_value=upstream+[episode('untouched',1,False)]):
+                split=guest.get('/api/jellyfin/nextup/split').json
+                assert [e['item_id'] for e in split['tv']]==[stick['Id']] and not split['anime']
+        latest=guest.get('/api/jellyfin/latest-unwatched-split?tv_limit=1&anime_limit=0').json
+        assert [s['series_id'] for s in latest['tv_items']]==['untouched']
+        with patch.object(extra_jf,'_mytv_view_id',return_value=''):
+            assert not guest.get('/api/jellyfin/nextup/split').json['tv']
+            assert not extra_jf.additional_tv_episodes('viewer')
+        extra_jf.clear_nextup_cache()
+    print('Passed watch-and-delete TV, paging, duplicate suggestions, viewer isolation and latest backfill')

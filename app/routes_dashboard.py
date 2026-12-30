@@ -4,16 +4,16 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import requests
-from flask import Blueprint, jsonify, request, render_template, redirect
+from flask import Blueprint, jsonify, request, render_template
 
 from .utils.auth import login_required, current_user, admin_required
 from .downloads import summarize, queue_episodes
-from .db import get_db
 from .routes_actions import _get_state_all
 from .models_settings import get_user_setting_scoped
 
 from .clients.jellyfin import (
     get_next_up,
+    additional_tv_episodes,
     find_user_id_by_name,
 )
 
@@ -152,17 +152,6 @@ def _hidden_series_matchers_for_nextup() -> tuple[set[str], set[str]]:
     return hidden_series_ids, hidden_title_keys
 
 
-def _dashboard_bootstrap_needed() -> bool:
-    try:
-        db = get_db()
-        row = db.execute(
-            "SELECT COUNT(*) AS c FROM app_settings WHERE TRIM(COALESCE(value, '')) <> ''"
-        ).fetchone()
-        return int(row["c"] or 0) <= 0
-    except Exception:
-        return True
-
-
 # --------------------------------------------------
 # Root (Dashboard)
 # --------------------------------------------------
@@ -171,8 +160,6 @@ def _dashboard_bootstrap_needed() -> bool:
 @login_required
 def root():
     me = current_user() or {}
-    if bool(me.get("is_admin")) and _dashboard_bootstrap_needed():
-        return redirect("/admin/users")
     return render_template("index.html", me=me)
 
 
@@ -509,7 +496,8 @@ def api_jellyfin_nextup_split():
         partial = False
         for it in items:
             p = it.get("Path") or ""
-            is_anime = any(p.startswith(ap) for ap in anime_paths)
+            extra_tv = it.get("_qd_extra_tv") is True
+            is_anime = not extra_tv and any(p.startswith(ap) for ap in anime_paths)
 
             series_name = str(it.get("SeriesName") or "").strip()
             series_id = str(it.get("SeriesId") or "").strip()
@@ -523,22 +511,23 @@ def api_jellyfin_nextup_split():
 
             if not series_id or (it.get("UserData") or {}).get("Played"):
                 continue
-            # Ask for just one completed episode belonging to this viewer and show.
-            budget = deadline - time.monotonic()
-            if budget <= 0:
-                partial = True
-                break
-            try:
-                history = _jf_get(base, key, f"/Users/{viewer}/Items", dict(
-                    ParentId=series_id, Recursive="true", IncludeItemTypes="Episode",
-                    Filters="IsPlayed", IsMissing="false", EnableUserData="true",
-                    EnableTotalRecordCount="false", Limit=1), timeout=min(3, budget))
-            except (requests.RequestException, ValueError):
-                partial = True
-                continue
-            if not any(e.get("SeriesId") == series_id and (e.get("UserData") or {}).get("Played") is True
-                       for e in history.get("Items") or []):
-                continue
+            if not extra_tv:
+                # Ask for just one completed episode belonging to this viewer and show.
+                budget = deadline - time.monotonic()
+                if budget <= 0:
+                    partial = True
+                    break
+                try:
+                    history = _jf_get(base, key, f"/Users/{viewer}/Items", dict(
+                        ParentId=series_id, Recursive="true", IncludeItemTypes="Episode",
+                        Filters="IsPlayed", IsMissing="false", EnableUserData="true",
+                        EnableTotalRecordCount="false", Limit=1), timeout=min(3, budget))
+                except (requests.RequestException, ValueError):
+                    partial = True
+                    continue
+                if not any(e.get("SeriesId") == series_id and (e.get("UserData") or {}).get("Played") is True
+                           for e in history.get("Items") or []):
+                    continue
 
             ud = it.get("UserData") or {}
             primary_tag = (it.get("ImageTags") or {}).get("Primary")
@@ -655,7 +644,8 @@ def _latest_unwatched_series_split(tv_limit: int = 10, anime_limit: int = 10):
     seen = {str(row['item_id']) for row in state.values()
             if row['kind'] in ('remaining_series', 'jellyfin_series')
             and (row['hidden'] or row['snooze_until'] > now)}
-    # Next Up can include untouched pilots. Verify playback in unstarted_count instead.
+    # Watch-and-delete series belong in Next Up even without retained history.
+    seen.update(additional_tv_episodes(user_id))
     deadline = time.monotonic() + 10
     play_base = _jellyfin_play_base()
 

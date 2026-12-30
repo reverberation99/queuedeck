@@ -1987,3 +1987,17 @@ border-radius:10px;
 /* Keep series progress aligned above the controls when titles wrap. */
 #sec-rem .card-body { flex-grow: 1; }
 #sec-rem .card-body > .bar { margin-top: auto; flex-shrink: 0; }
+
+.eventBadge.midseason {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px 8px;
+  margin-top: 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffce86;
+  background: #472608;
+  border: 1px solid #d4862e;
+  box-shadow: 0 0 12px rgba(245, 142, 39, .16);
+}

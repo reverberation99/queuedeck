@@ -93,6 +93,9 @@ function render(id, items, opts={}){
         <div class="cardOverlay">
           ${series ? `<div class="cardSeries">${qdMarkup(series)}</div>` : ``}
           <div class="cardTitle">${qdMarkup(title)}</div>
+          ${id === "upcomingMissingTvRow" && it.finale_type === "midseason"
+            && Number(it.season_number) > 0 && Number(it.episode_number) !== 1
+            ? '<span class="eventBadge midseason">Midseason Finale</span>' : ''}
           ${meta ? `<div class="cardMeta">${qdMarkup(meta)}</div>` : ``}
           ${showProgress ? `
             <div class="cardProgress">

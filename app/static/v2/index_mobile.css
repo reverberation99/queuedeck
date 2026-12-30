@@ -291,3 +291,16 @@ body{
   cursor:default;
 }
 
+.eventBadge.midseason {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px 8px;
+  margin-top: 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffce86;
+  background: #472608;
+  border: 1px solid #d4862e;
+  box-shadow: 0 0 12px rgba(245, 142, 39, .16);
+}

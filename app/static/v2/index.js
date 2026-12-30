@@ -820,6 +820,8 @@ function airsTonight(dateStr){
         g.finale_type = "series";
       } else if (incomingFinale === "season" && currentFinale !== "series"){
         g.finale_type = "season";
+      } else if (incomingFinale === "midseason" && !["series", "season"].includes(currentFinale)){
+        g.finale_type = "midseason";
       }
 
       g._episode_count = Number(g._episode_count || 1) + 1;
@@ -913,10 +915,12 @@ function airsTonight(dateStr){
           sonarrBadge = "Series Finale";
         } else if (finaleType === "season"){
           sonarrBadge = "Season Finale";
+        } else if (finaleType === "midseason" && seasonNum > 0){
+          sonarrBadge = "Midseason Finale";
         }
       }
 
-      const sonarrBadgeKind = sonarrBadge.includes("Premiere") ? "premiere" : "finale";
+      const sonarrBadgeKind = sonarrBadge === "Midseason Finale" ? "midseason" : sonarrBadge.includes("Premiere") ? "premiere" : "finale";
       const sonarrBadgeHtml = sonarrBadge
         ? `<div class="eventBadge ${sonarrBadgeKind}">${escapeHTML(sonarrBadge)}</div>`
         : "";
