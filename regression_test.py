@@ -427,3 +427,24 @@ with tempfile.TemporaryDirectory() as folder:
             assert parse_qs(urlsplit(url).query) == dict(includeUnmonitored=['true'],
                 includeSubresources=['series','episodeFile'] if files else ['series'])
     print('Passed direct v5 calendar series and repeated subresource encoding')
+
+    calendar_sample = [dict(episodes[0], id=n, episodeNumber=n, finaleType=f)
+                       for n,f in enumerate((None,'season','series','midseason'),1)]
+    excluded = [dict(episodes[0], id=9, episodeNumber=9, **kw) for kw in
+                (dict(hasFile=True), dict(monitored=False), dict(airDate='2099-01-01'),
+                 dict(series=dict(fixture_show,monitored=False)))]
+    with patch.multiple(routes_dashboard,_cfg=lambda *a:'fixture',get_queue=lambda **k:[],
+                        get_calendar=lambda **k:calendar_sample+excluded,
+                        get_upcoming=lambda **k:calendar_sample,get_series_slug_map=lambda:{}), \
+         patch.object(routes_dashboard,'_get_sonarr_finale_types') as details:
+        upcoming=a.get('/api/sonarr/upcoming').get_json()['items']
+        missing=routes_dashboard._build_sonarr_missing_items()
+        for group in (upcoming,missing):
+            assert {e['episode_id']:e['finale_type'] for e in group}=={1:'',2:'season',3:'series',4:'midseason'}
+        details.assert_not_called()
+        details.return_value={(1,2):'season'}
+        with patch.object(routes_dashboard,'get_queue',return_value=multi), \
+             patch.object(routes_dashboard,'get_calendar',return_value=[]):
+            assert {e['episode_id']:e['finale_type'] for e in routes_dashboard._build_sonarr_missing_items()}=={1:'',2:'season'}
+        details.assert_called_once_with(88)
+    print('Passed calendar finale metadata, missing filters and queue-only fallback')

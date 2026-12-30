@@ -907,7 +907,7 @@ function airsTonight(dateStr){
         // Finale badges require explicit Sonarr metadata.
         if (seasonNum === 1 && episodeNum === 1){
           sonarrBadge = "Series Premiere";
-        } else if (episodeNum === 1){
+        } else if (seasonNum > 1 && episodeNum === 1){
           sonarrBadge = "Season Premiere";
         } else if (finaleType === "series"){
           sonarrBadge = "Series Finale";

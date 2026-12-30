@@ -813,17 +813,11 @@ def sonarr_upcoming():
 
         slug_map = get_series_slug_map()
         cleaned = []
-        season_cache = {}
 
         for it in items:
             series = it.get("series") or {}
             series_id = series.get("id")
             season_number = it.get("seasonNumber")
-
-            if series_id not in season_cache:
-                season_cache[series_id] = _get_sonarr_finale_types(series_id)
-
-            finale_types = season_cache.get(series_id, {}) or {}
 
             cleaned.append({
                 "series": series.get("title"),
@@ -838,9 +832,7 @@ def sonarr_upcoming():
                     f"/img/sonarr/series/{series.get('tvdbId')}.jpg"
                     if series.get("tvdbId") else None
                 ),
-                "finale_type": finale_types.get(
-                    (season_number, it.get("episodeNumber")), ""
-                ),
+                "finale_type": str(it.get("finaleType") or "").strip().lower(),
             })
 
         cleaned.sort(key=lambda x: x.get("air_date_utc") or "")
@@ -879,7 +871,7 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
     seen = set()
     season_cache = {}
 
-    def add_item(series_obj: dict, ep_obj: dict, air_utc: str):
+    def add_item(series_obj: dict, ep_obj: dict, air_utc: str, *, from_queue=False):
         series_id = series_obj.get("id")
         season_number = ep_obj.get("seasonNumber")
         episode_number = ep_obj.get("episodeNumber")
@@ -889,10 +881,13 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
             return
         seen.add(key)
 
-        if series_id not in season_cache:
-            season_cache[series_id] = _get_sonarr_finale_types(series_id)
-
-        finale_types = season_cache.get(series_id, {}) or {}
+        # Calendar rows already carry explicit finale metadata. Queue-only
+        # episodes can be sparse, so retain one detail lookup per series there.
+        finale = str(ep_obj.get("finaleType") or "").strip().lower()
+        if from_queue and not finale and series_id:
+            if series_id not in season_cache:
+                season_cache[series_id] = _get_sonarr_finale_types(series_id)
+            finale = season_cache[series_id].get((season_number, episode_number), "")
 
         tvdb_id = series_obj.get("tvdbId")
         poster_url = f"/img/sonarr/series/{tvdb_id}.jpg" if tvdb_id else None
@@ -907,10 +902,7 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
             "series_id": series_id,
             "series_slug": (series_obj.get("slug") or series_obj.get("titleSlug") or slug_map.get(series_id)),
             "poster_url": poster_url,
-            "finale_type": (
-                str(ep_obj.get("finaleType") or "").strip().lower()
-                or finale_types.get((season_number, episode_number), "")
-            ),
+            "finale_type": finale,
         })
 
     for ep in cal:
@@ -959,7 +951,7 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
         if series.get("monitored") is False:
             continue
 
-        add_item(series, ep, air_utc)
+        add_item(series, ep, air_utc, from_queue=True)
 
     items.sort(key=lambda x: x.get("air_date_utc") or "", reverse=True)
     return items[:limit]
