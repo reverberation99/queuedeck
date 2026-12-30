@@ -361,3 +361,31 @@ with tempfile.TemporaryDirectory() as folder:
                 assert fetch.call_args.kwargs['params']==params
                 assert trace[-1]==('v3',120,120)
     print('Passed v5 calendar full, partial and absent series metadata checks')
+
+    from app.clients import sonarr_calendar as sc
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='v5'), patch('requests.get') as fetch:
+        sc._catalogs.clear()
+        raw = [dict(id=i,seriesId=i%2+1,seasonNumber=0,hasFile=False) for i in range(120)]
+        def response(rows):
+            return Mock(status_code=200,json=lambda:rows)
+        catalog = [dict(id=i,title='Show '+str(i),titleSlug='slug',path='private') for i in (1,2)]
+        def joined(base='http://test',key='one'):
+            return calendar_rows(base,{'X-Api-Key':key},dict(includeSeries='true',unmonitored='true'))
+        fetch.side_effect=[response(raw),response(catalog),response(raw)]
+        assert joined()[0]['series']['slug']=='slug'
+        warm=joined()
+        assert len(warm)==120 and fetch.call_count==3 and 'series' not in raw[0]
+        assert all(r['seriesId']==r['series']['id'] and 'path' not in r['series'] for r in warm)
+        for base,key in [('http://test','two'),('http://other','two')]:
+            fetch.side_effect=[response(raw),response(catalog)]
+            joined(base,key)
+            assert fetch.call_args.args[0]==base+'/api/v5/series'
+        with patch.object(sc.time,'monotonic',return_value=10**12):
+            fetch.side_effect=[response(raw),response(catalog)]
+            joined('http://other','two')
+            assert fetch.call_args.args[0].endswith('/series')
+        fetch.side_effect=[response([dict(seriesId=3)]),response(catalog),response(full)]
+        assert joined('http://other','two')==full
+        assert fetch.call_args.args[0]=='http://other/api/v3/calendar'
+        sc._catalogs.clear()
+    print('Passed native v5 series join, cache reuse, expiry, connection isolation and missing ID fallback')
