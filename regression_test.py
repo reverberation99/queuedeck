@@ -410,3 +410,20 @@ with tempfile.TemporaryDirectory() as folder:
         assert ['In queue' in label for label in labels]==[True,True,False]
         assert 'Missing' in labels[2]
     print('Passed grouped queue, duplicate episode, transfer progress and RSS status checks')
+
+    from requests import Request
+    from urllib.parse import parse_qs, urlsplit
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='v5'), patch('requests.get') as fetch:
+        direct = [dict(id=i, series=dict(title="Show")) for i in range(123)]
+        fetch.return_value = Mock(status_code=200, json=lambda:direct)
+        for files in (False, True):
+            fetch.reset_mock()
+            params = dict(includeSeries='true', includeEpisodeFile=files, unmonitored=True)
+            original = params.copy()
+            assert sc.calendar_rows('http://test', {}, params) == direct
+            assert fetch.call_count == 1 and params == original
+            query = fetch.call_args.kwargs['params']
+            url = Request('GET', fetch.call_args.args[0], params=query).prepare().url
+            assert parse_qs(urlsplit(url).query) == dict(includeUnmonitored=['true'],
+                includeSubresources=['series','episodeFile'] if files else ['series'])
+    print('Passed direct v5 calendar series and repeated subresource encoding')

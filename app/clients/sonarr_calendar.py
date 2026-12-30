@@ -70,6 +70,12 @@ def calendar_rows(base, headers, params, timeout=30, *, trace=None):
         query = dict(params)
         flag = query.pop("unmonitored", query.pop("includeUnmonitored", "false"))
         query["includeUnmonitored" if version == "v5" else "unmonitored"] = str(flag).lower()
+        if version == "v5":
+            # requests encodes lists as repeated keys. Comma joining loses series.
+            resources = [name for name in ("series", "episodeFile")
+                         if str(query.pop("include" + name[0].upper() + name[1:], False)).lower() == "true"]
+            if resources:
+                query["includeSubresources"] = resources
         response = requests.get(f"{base}/api/{version}/calendar", headers=headers,
                                 params=query, timeout=timeout, allow_redirects=False)
         if version == "v5" and response.status_code in (404, 405):
@@ -80,7 +86,7 @@ def calendar_rows(base, headers, params, timeout=30, *, trace=None):
         rows = response.json()
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise ValueError("Unexpected Sonarr calendar format")
-        need_series = str(query.get("includeSeries", "false")).lower() == "true"
+        need_series = str(params.get("includeSeries", "false")).lower() == "true"
         complete = sum(1 for row in rows if isinstance(row.get("series"), dict)
                        and row["series"].get("title"))
         if trace is not None:
