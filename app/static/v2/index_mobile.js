@@ -108,19 +108,29 @@ function render(id, items, opts={}){
   }).join("");
 }
 
-async function fetchJson(url, fallback={}){
-  try{
-    const r = await fetch(url, {
-      credentials: "same-origin",
-      cache: "no-store"
-    });
-    return await r.json();
-  }catch(_){
-    return fallback;
-  }
-}
-
+let retryTimer;
+let loadingRows = false;
 async function load(){
+  if (loadingRows) return;
+  loadingRows = true;
+  clearTimeout(retryTimer);
+  const failed = new Set();
+  async function fetchJson(url, fallback={}){
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const r = await fetch(url, {credentials:"same-origin", cache:"no-store", signal:controller.signal});
+      if (!r.ok) throw new Error("Unavailable");
+      const data = await r.json();
+      if (!data || data.error || data.ok === false) throw new Error("Unavailable");
+      return data;
+    } catch (_) {
+      failed.add(url.split("?")[0].replace(/^\/api\//, ""));
+      return fallback;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   try{
     const cfg = await fetchJson("/settings/api", {});
     const cap = (name, fallback, max=120) => Math.max(1, Math.min(max, Math.trunc(Number(cfg?.["limit_"+name])) || fallback));
@@ -199,8 +209,17 @@ const requestedItems =
     toggle("latestAnimeSection", latestAnimeItems);
     toggle("upcomingMissingMoviesSection", upcomingMissingMovieItems);
     toggle("requestedSection", requestedItems);
+    if (qdProviderStatus(failed, cfg, load, true) || failed.has("/settings/api")) {
+      const retryVisible = () => {
+        if (document.hidden) retryTimer = setTimeout(retryVisible, 60000);
+        else load();
+      };
+      retryTimer = setTimeout(retryVisible, 60000);
+    }
   }catch(e){
-    console.error(e);
+    console.warn("Dashboard refresh failed");
+  } finally {
+    loadingRows = false;
   }
 }
 
