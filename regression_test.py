@@ -492,3 +492,37 @@ with tempfile.TemporaryDirectory() as folder:
             assert not extra_jf.additional_tv_episodes('viewer')
         extra_jf.clear_nextup_cache()
     print('Passed watch-and-delete TV, paging, duplicate suggestions, viewer isolation and latest backfill')
+
+    from app.clients import sonarr as sc22
+    sc22._catalogs.clear()
+    query22 = [dict(key='q', tvdb_id=101, media_type='tv')]
+    with patch.object(sc22,'_sonarr_base',return_value='http://a') as server, \
+         patch.object(sc22,'_sonarr_headers',return_value={'X-Api-Key':'secret-fixture'}) as auth22, \
+         patch('requests.get') as fetch22:
+        def catalog22(name, tvdb):
+            return Mock(status_code=200,json=lambda:[dict(id=7,title=name,titleSlug=name,tvdbId=tvdb)])
+        fetch22.side_effect=[catalog22('alpha',101),catalog22('beta',202),catalog22('other',303),
+                             Mock(status_code=401),catalog22('renewed',404),catalog22('expired',505)]
+        assert sc22.get_series_slug_map()=={7:'alpha'}
+        assert sc22.find_requested_series_batch(query22)['q']['in_sonarr']
+        server.return_value='http://b'
+        assert not sc22.find_requested_series_batch(query22)['q']['in_sonarr']
+        assert sc22.get_series_slug_map()=={7:'beta'}
+        server.return_value='http://a'
+        auth22.return_value={'X-Api-Key':'second-fixture'}
+        assert sc22.get_series_slug_map()=={7:'other'}
+        assert sc22.get_series_slug_map(force=True)=={}
+        assert sc22.get_series_slug_map()=={7:'renewed'}
+        auth22.return_value={'X-Api-Key':'secret-fixture'}
+        assert sc22.get_series_slug_map()=={7:'alpha'}
+        assert 'secret-fixture' not in repr(sc22._catalogs)
+        with patch.object(sc22.time,'monotonic',return_value=10**12):
+            assert sc22.get_series_slug_map()=={7:'expired'}
+        assert fetch22.call_count==6
+    sc22._catalogs.clear()
+    with patch.multiple(routes_dashboard,_cfg=lambda *a:'fixture',get_queue=lambda **k:[],
+                        get_calendar=lambda **k:[dict(episodes[0],series=dict(id=88,titleSlug='direct'))]), \
+         patch.object(routes_dashboard,'get_series_slug_map') as lookup22:
+        assert routes_dashboard._build_sonarr_missing_items()[0]['series_slug']=='direct'
+        lookup22.assert_not_called()
+    print('Passed Sonarr connection, API key, request matching, expiry, failure and embedded slug tests')

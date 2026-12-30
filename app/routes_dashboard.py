@@ -801,7 +801,7 @@ def sonarr_upcoming():
 
         items = get_upcoming(days=days)
 
-        slug_map = get_series_slug_map()
+        slug_map = None
         cleaned = []
 
         for it in items:
@@ -809,6 +809,9 @@ def sonarr_upcoming():
             series_id = series.get("id")
             season_number = it.get("seasonNumber")
 
+            slug = series.get("titleSlug") or series.get("slug")
+            if not slug and slug_map is None:
+                slug_map = get_series_slug_map()
             cleaned.append({
                 "series": series.get("title"),
                 "season_number": season_number,
@@ -817,7 +820,7 @@ def sonarr_upcoming():
                 "air_date_utc": it.get("airDateUtc"),
                 "episode_id": it.get("id"),
                 "series_id": series_id,
-                "series_slug": (series.get("slug") or slug_map.get(series_id)),
+                "series_slug": (slug or slug_map.get(series_id)),
                 "poster_url": (
                     f"/img/sonarr/series/{series.get('tvdbId')}.jpg"
                     if series.get("tvdbId") else None
@@ -856,7 +859,7 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
     cal = get_calendar(start=start, end=end)
     queue_records = get_queue(page_size=400)
 
-    slug_map = get_series_slug_map()
+    slug_map = None
     items = []
     seen = set()
     season_cache = {}
@@ -879,6 +882,10 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
                 season_cache[series_id] = _get_sonarr_finale_types(series_id)
             finale = season_cache[series_id].get((season_number, episode_number), "")
 
+        nonlocal slug_map
+        slug = series_obj.get("titleSlug") or series_obj.get("slug")
+        if not slug and slug_map is None:
+            slug_map = get_series_slug_map()
         tvdb_id = series_obj.get("tvdbId")
         poster_url = f"/img/sonarr/series/{tvdb_id}.jpg" if tvdb_id else None
 
@@ -890,7 +897,7 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
             "air_date_utc": air_utc,
             "episode_id": ep_obj.get("id") or ep_obj.get("episodeId"),
             "series_id": series_id,
-            "series_slug": (series_obj.get("slug") or series_obj.get("titleSlug") or slug_map.get(series_id)),
+            "series_slug": (slug or slug_map.get(series_id)),
             "poster_url": poster_url,
             "finale_type": finale,
         })

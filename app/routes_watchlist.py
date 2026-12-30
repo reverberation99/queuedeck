@@ -1007,7 +1007,7 @@ def api_watchlist():
                 (now + timedelta(days=365)).date().isoformat()
             ) or []
 
-            slug_map = get_series_slug_map(force=False) or {}
+            slug_map = None
             base = _cfg("sonarr_url", "SONARR_URL").rstrip("/")
             watched_tv_titles = _fetch_recent_tv_titles(limit=250)
 
@@ -1026,7 +1026,11 @@ def api_watchlist():
                     if watched_tv_titles and _norm_title(series_title) not in watched_tv_titles:
                         continue
 
-                slug = slug_map.get(int(sid)) if sid.isdigit() else ""
+                slug = series.get("titleSlug") or series.get("slug")
+                if not slug and sid.isdigit():
+                    if slug_map is None:
+                        slug_map = get_series_slug_map()
+                    slug = slug_map.get(int(sid))
                 url = f"{base}/series/{slug or sid}"
 
                 row = tv_map.get(sid)
