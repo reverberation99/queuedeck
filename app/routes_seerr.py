@@ -1,3 +1,4 @@
+from app.clients.sonarr_calendar import calendar_rows
 from app.diagnostics import event, public_error
 import requests
 from urllib.parse import quote_plus
@@ -903,8 +904,7 @@ def _sonarr_series_index() -> tuple[dict[str, dict], dict[str, dict], dict[str, 
     end = (now + timedelta(days=365)).date().isoformat()
 
     try:
-        rc = requests.get(
-            f"{base}/api/v3/calendar",
+        cal_rows = calendar_rows(base,
             headers=headers,
             params={
                 "start": start,
@@ -915,8 +915,6 @@ def _sonarr_series_index() -> tuple[dict[str, dict], dict[str, dict], dict[str, 
             },
             timeout=35,
         )
-        rc.raise_for_status()
-        cal_rows = rc.json() or []
     except Exception:
         cal_rows = []
 

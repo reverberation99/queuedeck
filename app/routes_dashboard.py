@@ -4,11 +4,10 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import requests
-from flask import Blueprint, jsonify, request, render_template, redirect
+from flask import Blueprint, jsonify, request, render_template
 
 from .utils.auth import login_required, current_user, admin_required
-from .downloads import summarize
-from .db import get_db
+from .downloads import summarize, queue_episodes
 from .routes_actions import _get_state_all
 from .models_settings import get_user_setting_scoped
 
@@ -153,17 +152,6 @@ def _hidden_series_matchers_for_nextup() -> tuple[set[str], set[str]]:
     return hidden_series_ids, hidden_title_keys
 
 
-def _dashboard_bootstrap_needed() -> bool:
-    try:
-        db = get_db()
-        row = db.execute(
-            "SELECT COUNT(*) AS c FROM app_settings WHERE TRIM(COALESCE(value, '')) <> ''"
-        ).fetchone()
-        return int(row["c"] or 0) <= 0
-    except Exception:
-        return True
-
-
 # --------------------------------------------------
 # Root (Dashboard)
 # --------------------------------------------------
@@ -172,8 +160,6 @@ def _dashboard_bootstrap_needed() -> bool:
 @login_required
 def root():
     me = current_user() or {}
-    if bool(me.get("is_admin")) and _dashboard_bootstrap_needed():
-        return redirect("/admin/users")
     return render_template("index.html", me=me)
 
 
@@ -815,20 +801,17 @@ def sonarr_upcoming():
 
         items = get_upcoming(days=days)
 
-        slug_map = get_series_slug_map()
+        slug_map = None
         cleaned = []
-        season_cache = {}
 
         for it in items:
             series = it.get("series") or {}
             series_id = series.get("id")
             season_number = it.get("seasonNumber")
 
-            if series_id not in season_cache:
-                season_cache[series_id] = _get_sonarr_finale_types(series_id)
-
-            finale_types = season_cache.get(series_id, {}) or {}
-
+            slug = series.get("titleSlug") or series.get("slug")
+            if not slug and slug_map is None:
+                slug_map = get_series_slug_map()
             cleaned.append({
                 "series": series.get("title"),
                 "season_number": season_number,
@@ -837,14 +820,12 @@ def sonarr_upcoming():
                 "air_date_utc": it.get("airDateUtc"),
                 "episode_id": it.get("id"),
                 "series_id": series_id,
-                "series_slug": (series.get("slug") or slug_map.get(series_id)),
+                "series_slug": (slug or slug_map.get(series_id)),
                 "poster_url": (
                     f"/img/sonarr/series/{series.get('tvdbId')}.jpg"
                     if series.get("tvdbId") else None
                 ),
-                "finale_type": finale_types.get(
-                    (season_number, it.get("episodeNumber")), ""
-                ),
+                "finale_type": str(it.get("finaleType") or "").strip().lower(),
             })
 
         cleaned.sort(key=lambda x: x.get("air_date_utc") or "")
@@ -878,12 +859,12 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
     cal = get_calendar(start=start, end=end)
     queue_records = get_queue(page_size=400)
 
-    slug_map = get_series_slug_map()
+    slug_map = None
     items = []
     seen = set()
     season_cache = {}
 
-    def add_item(series_obj: dict, ep_obj: dict, air_utc: str):
+    def add_item(series_obj: dict, ep_obj: dict, air_utc: str, *, from_queue=False):
         series_id = series_obj.get("id")
         season_number = ep_obj.get("seasonNumber")
         episode_number = ep_obj.get("episodeNumber")
@@ -893,11 +874,18 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
             return
         seen.add(key)
 
-        if series_id not in season_cache:
-            season_cache[series_id] = _get_sonarr_finale_types(series_id)
+        # Calendar rows already carry explicit finale metadata. Queue-only
+        # episodes can be sparse, so retain one detail lookup per series there.
+        finale = str(ep_obj.get("finaleType") or "").strip().lower()
+        if from_queue and not finale and series_id:
+            if series_id not in season_cache:
+                season_cache[series_id] = _get_sonarr_finale_types(series_id)
+            finale = season_cache[series_id].get((season_number, episode_number), "")
 
-        finale_types = season_cache.get(series_id, {}) or {}
-
+        nonlocal slug_map
+        slug = series_obj.get("titleSlug") or series_obj.get("slug")
+        if not slug and slug_map is None:
+            slug_map = get_series_slug_map()
         tvdb_id = series_obj.get("tvdbId")
         poster_url = f"/img/sonarr/series/{tvdb_id}.jpg" if tvdb_id else None
 
@@ -909,12 +897,9 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
             "air_date_utc": air_utc,
             "episode_id": ep_obj.get("id") or ep_obj.get("episodeId"),
             "series_id": series_id,
-            "series_slug": (series_obj.get("slug") or series_obj.get("titleSlug") or slug_map.get(series_id)),
+            "series_slug": (slug or slug_map.get(series_id)),
             "poster_url": poster_url,
-            "finale_type": (
-                str(ep_obj.get("finaleType") or "").strip().lower()
-                or finale_types.get((season_number, episode_number), "")
-            ),
+            "finale_type": finale,
         })
 
     for ep in cal:
@@ -924,6 +909,8 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
 
         try:
             aired = datetime.fromisoformat(air_utc.replace("Z", "+00:00"))
+            if aired.tzinfo is None:
+                aired = aired.replace(tzinfo=timezone.utc)
         except Exception:
             continue
 
@@ -940,16 +927,15 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
 
         add_item(series, ep, air_utc)
 
-    for rec in queue_records:
-        ep = rec.get("episode") or {}
-        series = rec.get("series") or {}
-
+    for series, ep in queue_episodes(queue_records):
         air_utc = ep.get("airDateUtc") or ep.get("airDate")
         if not air_utc:
             continue
 
         try:
             aired = datetime.fromisoformat(air_utc.replace("Z", "+00:00"))
+            if aired.tzinfo is None:
+                aired = aired.replace(tzinfo=timezone.utc)
         except Exception:
             continue
 
@@ -962,7 +948,7 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
         if series.get("monitored") is False:
             continue
 
-        add_item(series, ep, air_utc)
+        add_item(series, ep, air_utc, from_queue=True)
 
     items.sort(key=lambda x: x.get("air_date_utc") or "", reverse=True)
     return items[:limit]

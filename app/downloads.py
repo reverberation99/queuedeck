@@ -97,3 +97,25 @@ def describe(group, provider):
         detail = f'{len(group)} queue entries'
     item.update(display_code=code, title=detail, season_number=season, episode_number=number)
     return item
+
+
+def queue_episodes(records):
+    """Yield episode-level entries without changing transfer counts or byte totals."""
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        group = record.get("episodes")
+        candidates = list(group) if isinstance(group, list) else []
+        candidates.append(record.get("episode"))
+        for ep in candidates:
+            if not isinstance(ep, dict):
+                continue
+            series = record.get("series") or ep.get("series") or {}
+            if not isinstance(series, dict):
+                continue
+            sid = series.get("id") or ep.get("seriesId") or record.get("seriesId")
+            if not sid or ep.get("seriesId") not in (None, sid):
+                continue
+            if ep.get("seasonNumber") is None or ep.get("episodeNumber") is None:
+                continue
+            yield dict(series, id=sid), ep

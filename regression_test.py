@@ -20,6 +20,18 @@ with tempfile.TemporaryDirectory() as folder:
     for uid, client in enumerate((a, b), 1):
         assert client.post('/login', data=dict(username=('first','second')[uid-1],
                                               password='temporary-only')).status_code == 302
+    # Fresh admins can open Home with no global settings or only a personal connection.
+    assert a.get('/').status_code == 200
+    from app.models_settings import update_user_admin_settings
+    with app.app_context():
+        update_user_admin_settings(1, dict(sonarr_url="http://test.invalid", sonarr_api_key="fixture"))
+    assert a.get('/').status_code == 200
+    assert app.test_client().get('/').status_code == 302
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM user_admin_settings WHERE user_id=1")
+        db.commit()
+    print("Passed fresh admin Home, Sonarr-only Home and signed-out redirect")
     cases = [(1, '', False), (1, '?min_rating=9', False),
              (1, '?hide_owned_requested=1', True), (1, '?sort=for_you', False),
              (2, '', False)]
@@ -328,6 +340,127 @@ with tempfile.TemporaryDirectory() as folder:
         assert len(jf_rows._nextup_raw('viewer'))==201
     print('Passed whole-series progress, fallback, season counts, suppression, sorting and Next Up paging')
 
+    from app.clients.sonarr_calendar import calendar_rows
+    from unittest.mock import Mock
+    for mode, server, version in [('v3','5','v3'),('auto','4','v3'),('auto','5','v5'),('v5','5','v5')]:
+        with patch.dict(os.environ, QD_SONARR_CALENDAR_API=mode), patch('requests.get') as fetch:
+            for flag in ('true','false'):
+                fetch.reset_mock()
+                fetch.side_effect = ([Mock(status_code=200,json=lambda:dict(version=server+'.0'))]
+                                     if mode=='auto' else []) + [Mock(status_code=200,json=lambda:[])]
+                assert calendar_rows('http://test/base/',{},dict(unmonitored=flag)) == []
+                assert fetch.call_args.args[0]=='http://test/base/api/'+version+'/calendar'
+                assert fetch.call_args.kwargs['params']=={('unmonitored' if version=='v3' else 'includeUnmonitored'):flag}
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='v5'), patch('requests.get') as fetch:
+        fetch.side_effect=[Mock(status_code=404),Mock(status_code=200,json=lambda:[{'id':7}])]
+        assert calendar_rows('http://test',{},dict(unmonitored='true'))==[{'id':7}]
+        assert fetch.call_args.kwargs['params']==dict(unmonitored='true')
+    print('Passed Sonarr calendar v3, v5, auto detection, empty calendar and fallback')
+
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='auto'), patch('requests.get') as fetch:
+        full = [{'id': i, 'series': {'title':'Show'}} for i in range(120)]
+        for incomplete in ([{'id': i} for i in range(120)], full[:119]+[{'series':{}}], full):
+            trace = []
+            fetch.reset_mock()
+            fetch.side_effect = [Mock(status_code=200,json=lambda:dict(version='5.0.0.3250')),
+                                 Mock(status_code=200,json=lambda:incomplete),
+                                 Mock(status_code=200,json=lambda:full)]
+            params = dict(includeSeries='true',includeEpisodeFile='true',unmonitored='true',start='2026-12-01')
+            assert calendar_rows('http://test',{},params,trace=trace)==full
+            assert fetch.call_count == (2 if incomplete==full else 3)
+            if incomplete!=full:
+                assert fetch.call_args.args[0]=='http://test/api/v3/calendar'
+                assert fetch.call_args.kwargs['params']==params
+                assert trace[-1]==('v3',120,120)
+    print('Passed v5 calendar full, partial and absent series metadata checks')
+
+    from app.clients import sonarr_calendar as sc
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='v5'), patch('requests.get') as fetch:
+        sc._catalogs.clear()
+        raw = [dict(id=i,seriesId=i%2+1,seasonNumber=0,hasFile=False) for i in range(120)]
+        def response(rows):
+            return Mock(status_code=200,json=lambda:rows)
+        catalog = [dict(id=i,title='Show '+str(i),titleSlug='slug',path='private') for i in (1,2)]
+        def joined(base='http://test',key='one'):
+            return calendar_rows(base,{'X-Api-Key':key},dict(includeSeries='true',unmonitored='true'))
+        fetch.side_effect=[response(raw),response(catalog),response(raw)]
+        assert joined()[0]['series']['slug']=='slug'
+        warm=joined()
+        assert len(warm)==120 and fetch.call_count==3 and 'series' not in raw[0]
+        assert all(r['seriesId']==r['series']['id'] and 'path' not in r['series'] for r in warm)
+        for base,key in [('http://test','two'),('http://other','two')]:
+            fetch.side_effect=[response(raw),response(catalog)]
+            joined(base,key)
+            assert fetch.call_args.args[0]==base+'/api/v5/series'
+        with patch.object(sc.time,'monotonic',return_value=10**12):
+            fetch.side_effect=[response(raw),response(catalog)]
+            joined('http://other','two')
+            assert fetch.call_args.args[0].endswith('/series')
+        fetch.side_effect=[response([dict(seriesId=3)]),response(catalog),response(full)]
+        assert joined('http://other','two')==full
+        assert fetch.call_args.args[0]=='http://other/api/v3/calendar'
+        sc._catalogs.clear()
+    print('Passed native v5 series join, cache reuse, expiry, connection isolation and missing ID fallback')
+
+    from app import routes_rss as feed
+    fixture_show = dict(id=88,title='Show')
+    episodes = [dict(seriesId=88,series=fixture_show,id=n,seasonNumber=1,episodeNumber=n,
+                     hasFile=False,airDate='2025-01-01') for n in (1,2,3)]
+    multi = [dict(series=fixture_show,episode=episodes[0],episodes=episodes[:2],
+                  size=400,sizeLeft=100,downloadId='group')]
+    transfers=summarize(multi,'sonarr')
+    assert len(transfers)==1 and transfers[0]['progress']==75 and transfers[0]['title']=='2 episodes'
+    with patch.multiple(routes_dashboard,_cfg=lambda *a:'fixture',get_queue=lambda **k:multi,
+                        get_calendar=lambda **k:[episodes[0]],get_series_slug_map=lambda:{},
+                        _get_sonarr_finale_types=lambda sid:{}):
+        missing=routes_dashboard._build_sonarr_missing_items()
+        assert sorted(e['episode_id'] for e in missing)==[1,2]
+    with patch.multiple(feed,_sonarr_cfg_for=lambda uid:('http://test','fake'),
+                        calendar_rows=lambda *a,**k:episodes,_is_airing_tonight=lambda date:True), \
+         patch('requests.get',return_value=Mock(json=lambda:dict(records=multi))):
+        labels=[r['_rss_desc'] for r in feed._build_airing_tonight_missing_for_user(1,10)]
+        assert ['In queue' in label for label in labels]==[True,True,False]
+        assert 'Missing' in labels[2]
+    print('Passed grouped queue, duplicate episode, transfer progress and RSS status checks')
+
+    from requests import Request
+    from urllib.parse import parse_qs, urlsplit
+    with patch.dict(os.environ, QD_SONARR_CALENDAR_API='v5'), patch('requests.get') as fetch:
+        direct = [dict(id=i, series=dict(title="Show")) for i in range(123)]
+        fetch.return_value = Mock(status_code=200, json=lambda:direct)
+        for files in (False, True):
+            fetch.reset_mock()
+            params = dict(includeSeries='true', includeEpisodeFile=files, unmonitored=True)
+            original = params.copy()
+            assert sc.calendar_rows('http://test', {}, params) == direct
+            assert fetch.call_count == 1 and params == original
+            query = fetch.call_args.kwargs['params']
+            url = Request('GET', fetch.call_args.args[0], params=query).prepare().url
+            assert parse_qs(urlsplit(url).query) == dict(includeUnmonitored=['true'],
+                includeSubresources=['series','episodeFile'] if files else ['series'])
+    print('Passed direct v5 calendar series and repeated subresource encoding')
+
+    calendar_sample = [dict(episodes[0], id=n, episodeNumber=n, finaleType=f)
+                       for n,f in enumerate((None,'season','series','midseason'),1)]
+    excluded = [dict(episodes[0], id=9, episodeNumber=9, **kw) for kw in
+                (dict(hasFile=True), dict(monitored=False), dict(airDate='2099-01-01'),
+                 dict(series=dict(fixture_show,monitored=False)))]
+    with patch.multiple(routes_dashboard,_cfg=lambda *a:'fixture',get_queue=lambda **k:[],
+                        get_calendar=lambda **k:calendar_sample+excluded,
+                        get_upcoming=lambda **k:calendar_sample,get_series_slug_map=lambda:{}), \
+         patch.object(routes_dashboard,'_get_sonarr_finale_types') as details:
+        upcoming=a.get('/api/sonarr/upcoming').get_json()['items']
+        missing=routes_dashboard._build_sonarr_missing_items()
+        for group in (upcoming,missing):
+            assert {e['episode_id']:e['finale_type'] for e in group}=={1:'',2:'season',3:'series',4:'midseason'}
+        details.assert_not_called()
+        details.return_value={(1,2):'season'}
+        with patch.object(routes_dashboard,'get_queue',return_value=multi), \
+             patch.object(routes_dashboard,'get_calendar',return_value=[]):
+            assert {e['episode_id']:e['finale_type'] for e in routes_dashboard._build_sonarr_missing_items()}=={1:'',2:'season'}
+        details.assert_called_once_with(88)
+    print('Passed calendar finale metadata, missing filters and queue-only fallback')
+
     from app.clients import jellyfin as extra_jf
     stick = dict(episode('stick',10,False),ParentIndexNumber=2,SeriesName='Stick')
     available = [dict(stick,Id='later-ep',IndexNumber=11),dict(stick,Id='played',IndexNumber=9,UserData={'Played':True}),
@@ -359,3 +492,68 @@ with tempfile.TemporaryDirectory() as folder:
             assert not extra_jf.additional_tv_episodes('viewer')
         extra_jf.clear_nextup_cache()
     print('Passed watch-and-delete TV, paging, duplicate suggestions, viewer isolation and latest backfill')
+
+    from app.clients import sonarr as sc22
+    sc22._catalogs.clear()
+    query22 = [dict(key='q', tvdb_id=101, media_type='tv')]
+    with patch.object(sc22,'_sonarr_base',return_value='http://a') as server, \
+         patch.object(sc22,'_sonarr_headers',return_value={'X-Api-Key':'secret-fixture'}) as auth22, \
+         patch('requests.get') as fetch22:
+        def catalog22(name, tvdb):
+            return Mock(status_code=200,json=lambda:[dict(id=7,title=name,titleSlug=name,tvdbId=tvdb)])
+        fetch22.side_effect=[catalog22('alpha',101),catalog22('beta',202),catalog22('other',303),
+                             Mock(status_code=401),catalog22('renewed',404),catalog22('expired',505)]
+        assert sc22.get_series_slug_map()=={7:'alpha'}
+        assert sc22.find_requested_series_batch(query22)['q']['in_sonarr']
+        server.return_value='http://b'
+        assert not sc22.find_requested_series_batch(query22)['q']['in_sonarr']
+        assert sc22.get_series_slug_map()=={7:'beta'}
+        server.return_value='http://a'
+        auth22.return_value={'X-Api-Key':'second-fixture'}
+        assert sc22.get_series_slug_map()=={7:'other'}
+        assert sc22.get_series_slug_map(force=True)=={}
+        assert sc22.get_series_slug_map()=={7:'renewed'}
+        auth22.return_value={'X-Api-Key':'secret-fixture'}
+        assert sc22.get_series_slug_map()=={7:'alpha'}
+        assert 'secret-fixture' not in repr(sc22._catalogs)
+        with patch.object(sc22.time,'monotonic',return_value=10**12):
+            assert sc22.get_series_slug_map()=={7:'expired'}
+        assert fetch22.call_count==6
+    sc22._catalogs.clear()
+    with patch.multiple(routes_dashboard,_cfg=lambda *a:'fixture',get_queue=lambda **k:[],
+                        get_calendar=lambda **k:[dict(episodes[0],series=dict(id=88,titleSlug='direct'))]), \
+         patch.object(routes_dashboard,'get_series_slug_map') as lookup22:
+        assert routes_dashboard._build_sonarr_missing_items()[0]['series_slug']=='direct'
+        lookup22.assert_not_called()
+    print('Passed Sonarr connection, API key, request matching, expiry, failure and embedded slug tests')
+
+    from app import routes_watchlist as watch22
+    from datetime import datetime as clock22, timezone as tz22, timedelta as delta22
+    tomorrow22 = clock22.now(tz22.utc) + delta22(days=1)
+    events22 = [dict(seriesId=7, series=dict(id=7, title='Example', titleSlug='example'),
+                     seasonNumber=2, episodeNumber=num, title=label,
+                     airDateUtc=(tomorrow22 + delta22(minutes=minutes)).isoformat())
+                for num, label, minutes in [(4,'Fourth',1440),(2,'Second',0),(3,'Third',21)]]
+    with patch.multiple(watch22, _cfg=lambda key,*args:'fixture' if key.startswith('sonarr') else '',
+                        _has_user_connection=lambda *args:True, _user_setting=lambda *args:'',
+                        _fetch_recent_tv_titles=lambda **kw:set(), _safe_sonarr_calendar=lambda *args:events22):
+        watch_data = a.get('/api/watchlist').get_json()
+        assert watch_data['ok'] and len(watch_data['tv']) == 1
+        assert watch_data['tv'][0]['episode_tag'] == 'S02E02'
+        assert [x['subtitle'] for x in watch_data['calendar']] == [
+            'S02E02 • Second', 'S02E03 • Third', 'S02E04 • Fourth']
+    print('Passed Watchlist next episode and distinct calendar entries across same-day and later airings')
+
+    # Verify the shipped default without relying on a lab environment override.
+    import requests as http22
+    for status, expected in [(Mock(status_code=200,json=lambda:dict(version='4.0')), 'v3'),
+                             (Mock(status_code=200,json=lambda:dict(version='5.0')), 'v5'),
+                             (http22.Timeout(), 'v3'), (Mock(status_code=503), 'v3')]:
+        with patch.dict(os.environ), patch('requests.get') as fetch:
+            os.environ.pop('QD_SONARR_CALENDAR_API', None)
+            fetch.side_effect = [status, Mock(status_code=200,json=lambda:[])]
+            assert calendar_rows('http://fixture/base', {}, {}) == []
+            assert [c.args[0] for c in fetch.call_args_list] == [
+                'http://fixture/base/api/v3/system/status',
+                'http://fixture/base/api/'+expected+'/calendar']
+    print('Passed default Sonarr 4 and 5 calendar selection and unavailable status fallback')

@@ -5,7 +5,13 @@ A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next
 [Docker Hub](https://hub.docker.com/r/reverberation99/queuedeck) · [Stable branch](https://github.com/reverberation99/queuedeck/tree/main) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/reverberation99/queuedeck/issues)
 
 > [!IMPORTANT]
-> **QueueDeck 2.1 release candidate** · The quick start below installs stable 2.0.0. For testing after publication, use `reverberation99/queuedeck:2.1.0-rc.1` with a separate data directory. Existing users will need to sign in again after upgrading.
+> **QueueDeck 2.2 release candidate** · The quick start below installs stable 2.0.0. Once published, test `reverberation99/queuedeck:2.2.0-rc.1` with separate data and a separate signing key. Upgrades from 2.0 require signing in again.
+
+## New in 2.2
+
+QueueDeck automatically selects the Sonarr calendar API. Keep Sonarr 4 installed or test the Sonarr 5 beta. Sonarr 4 uses API v3. Sonarr 5 uses API v5 for calendar data, with v3 compatibility for other requests. If version detection fails, the calendar uses v3. To override detection, set `QD_SONARR_CALENDAR_API` to `v3` or `v5` in the container environment. Remove the override to restore `auto`.
+
+Watchlist shows each airing’s episode number and title. Dashboard rows flag failed requests and offer **Try again**. Visible dashboards retry within the regular one-minute refresh cycle. Live calendar testing covered Sonarr 4.0.20.3014 and 5.0.0.3250. Active transfers on Sonarr 5 have only been tested with simulated data.
 
 ## New in 2.1
 

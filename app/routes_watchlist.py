@@ -1,3 +1,4 @@
+from app.clients.sonarr_calendar import calendar_rows
 from app.diagnostics import event, public_error
 import os
 import requests
@@ -113,8 +114,7 @@ def _safe_sonarr_calendar(start_date: str, end_date: str) -> list[dict]:
         return []
 
     try:
-        r = requests.get(
-            f"{base}/api/v3/calendar",
+        data = calendar_rows(base,
             headers={"X-Api-Key": api_key},
             params={
                 "start": start_date,
@@ -124,8 +124,6 @@ def _safe_sonarr_calendar(start_date: str, end_date: str) -> list[dict]:
             },
             timeout=25,
         )
-        r.raise_for_status()
-        data = r.json() or []
         return data if isinstance(data, list) else []
     except Exception:
         event("watchlist-tv request failed", warning=True)
@@ -1009,7 +1007,7 @@ def api_watchlist():
                 (now + timedelta(days=365)).date().isoformat()
             ) or []
 
-            slug_map = get_series_slug_map(force=False) or {}
+            slug_map = None
             base = _cfg("sonarr_url", "SONARR_URL").rstrip("/")
             watched_tv_titles = _fetch_recent_tv_titles(limit=250)
 
@@ -1028,17 +1026,23 @@ def api_watchlist():
                     if watched_tv_titles and _norm_title(series_title) not in watched_tv_titles:
                         continue
 
-                slug = slug_map.get(int(sid)) if sid.isdigit() else ""
+                slug = series.get("titleSlug") or series.get("slug")
+                if not slug and sid.isdigit():
+                    if slug_map is None:
+                        slug_map = get_series_slug_map()
+                    slug = slug_map.get(int(sid))
                 url = f"{base}/series/{slug or sid}"
 
+                episode_tag = _episode_tag(ep.get("seasonNumber"), ep.get("episodeNumber"))
+                episode_title = ep.get("title")
                 row = tv_map.get(sid)
                 if not row or dt < _parse_dt(row["air_date"]):
                     row = {
                         "title": series.get("title"),
                         "poster_url": _series_poster_url(series, sid),
                         "air_date": dt.isoformat(),
-                        "episode_title": ep.get("title"),
-                        "episode_tag": _episode_tag(ep.get("seasonNumber"), ep.get("episodeNumber")),
+                        "episode_title": episode_title,
+                        "episode_tag": episode_tag,
                         "countdown": _countdown(dt),
                         "is_airing_soon": _is_airing_soon(dt),
                         "sonarr_url": url,
@@ -1049,7 +1053,7 @@ def api_watchlist():
                     "kind": "tv",
                     "source": "sonarr",
                     "title": series.get("title"),
-                    "subtitle": f"{row['episode_tag']} • {row['episode_title']}",
+                    "subtitle": " • ".join(filter(None, (episode_tag, str(episode_title or "").strip()))),
                     "date": dt.isoformat(),
                     "poster_url": row["poster_url"],
                     "open_url": url,

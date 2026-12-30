@@ -820,6 +820,8 @@ function airsTonight(dateStr){
         g.finale_type = "series";
       } else if (incomingFinale === "season" && currentFinale !== "series"){
         g.finale_type = "season";
+      } else if (incomingFinale === "midseason" && !["series", "season"].includes(currentFinale)){
+        g.finale_type = "midseason";
       }
 
       g._episode_count = Number(g._episode_count || 1) + 1;
@@ -907,16 +909,18 @@ function airsTonight(dateStr){
         // Finale badges require explicit Sonarr metadata.
         if (seasonNum === 1 && episodeNum === 1){
           sonarrBadge = "Series Premiere";
-        } else if (episodeNum === 1){
+        } else if (seasonNum > 1 && episodeNum === 1){
           sonarrBadge = "Season Premiere";
         } else if (finaleType === "series"){
           sonarrBadge = "Series Finale";
         } else if (finaleType === "season"){
           sonarrBadge = "Season Finale";
+        } else if (finaleType === "midseason" && seasonNum > 0){
+          sonarrBadge = "Midseason Finale";
         }
       }
 
-      const sonarrBadgeKind = sonarrBadge.includes("Premiere") ? "premiere" : "finale";
+      const sonarrBadgeKind = sonarrBadge === "Midseason Finale" ? "midseason" : sonarrBadge.includes("Premiere") ? "premiere" : "finale";
       const sonarrBadgeHtml = sonarrBadge
         ? `<div class="eventBadge ${sonarrBadgeKind}">${escapeHTML(sonarrBadge)}</div>`
         : "";
@@ -1407,9 +1411,13 @@ window.addEventListener("scroll", () => {
           const cfg = await fetchJSON("/settings/api");
           const failed = new Set();
           async function loadSection(label, fn){
-            try { return await fn(); }
+            try {
+              const data = await fn();
+              if (!data || data.error || data.ok === false) throw new Error("Unavailable");
+              return data;
+            }
             catch(error){
-              failed.add(label.split("/")[0]);
+              failed.add(label);
               console.warn("QueueDeck section unavailable", label);
               return { items: [] };
             }
@@ -1567,13 +1575,15 @@ if (remaining.partial) document.querySelector("#chip-rem")?.append(" (partial)")
 
         if (qdGen !== qdLoadAllGeneration) return;
         
-        setStatus(!failed.size, failed.size ? "Unavailable · " + [...failed].join(", ") : "All systems go");
+        qdProviderStatus(failed, cfg, qdRefreshTick);
+        const providers = new Set([...failed].map(label => label.split("/")[0]));
+        setStatus(!failed.size, failed.size ? "Unavailable · " + [...providers].join(", ") : "All systems go");
         document.dispatchEvent(new Event("deck:loaded"));
       } catch (e){
         
         if (qdGen !== qdLoadAllGeneration) return;
         setStatus(false, "Session expired / API error");
-        showError("sec-cw", `${escapeHTML(e.message)} <br><br>If you were logged out, refresh and log back in.`);
+        showError("sec-cw", `Unable to refresh the dashboard. Reload the page or sign in again.`);
       }
     }
 

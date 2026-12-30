@@ -1,3 +1,4 @@
+from .sonarr_calendar import calendar_rows
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -5,35 +6,25 @@ import requests
 
 import time
 
-# Simple in-process cache for Sonarr series id -> slug map
-_SONARR_SLUG_CACHE: dict[str, object] = {"ts": 0.0, "map": {}}
-_SONARR_SLUG_TTL_SEC = 600  # 10 minutes
+import hashlib
+from collections import OrderedDict
+from threading import Lock
+
+# One compact catalog per Sonarr connection. Only retain fields needed for matching.
+_catalogs = OrderedDict()
+_guard = Lock()
+_refresh = [Lock() for _ in range(32)]
+_fields = ("id", "titleSlug", "slug", "tvdbId", "imdbId", "tmdbId", "title", "year")
 
 
 def get_series_slug_map(force: bool = False) -> dict[int, str]:
-    """
-    Returns { series_id: slug }. Cached in-process to avoid frequent Sonarr calls.
-    """
-    now = time.time()
-    ts = float(_SONARR_SLUG_CACHE.get("ts") or 0.0)
-    if (not force) and (now - ts) < _SONARR_SLUG_TTL_SEC and isinstance(_SONARR_SLUG_CACHE.get("map"), dict):
-        return _SONARR_SLUG_CACHE["map"]  # type: ignore
-
     try:
-        data = _sonarr_get("/api/v3/series", params=None)
-        out: dict[int, str] = {}
-        for row in (data or []):
-            sid = row.get("id")
-            slug = (row.get("titleSlug") or row.get("slug") or "").strip()
-            if isinstance(sid, int) and slug:
-                out[sid] = slug
-        _SONARR_SLUG_CACHE["ts"] = now
-        _SONARR_SLUG_CACHE["map"] = out
-        return out
-    except Exception:
-        # Don't poison the cache; just return whatever we had
-        m = _SONARR_SLUG_CACHE.get("map")
-        return m if isinstance(m, dict) else {}
+        rows = _get_all_series_cached(force)
+    except (requests.RequestException, ValueError, RuntimeError):
+        return {}
+    return {row["id"]: str(row.get("titleSlug") or row.get("slug")).strip()
+            for row in rows if row.get("titleSlug") or row.get("slug")}
+
 
 def _get_setting_safe(key: str, default: str = "") -> str:
     """
@@ -99,7 +90,7 @@ def get_upcoming(days: int = 7):
         "unmonitored": "false",
     }
 
-    return _sonarr_get("/api/v3/calendar", params=params)
+    return calendar_rows(_sonarr_base(), _sonarr_headers(), params)
 
 
 def get_calendar(start: str, end: str):
@@ -117,7 +108,7 @@ def get_calendar(start: str, end: str):
         "unmonitored": "false",
     }
 
-    return _sonarr_get("/api/v3/calendar", params=params)
+    return calendar_rows(_sonarr_base(), _sonarr_headers(), params)
 
 
 def get_queue(page_size: int = 200, *, complete=False):
@@ -128,7 +119,6 @@ def get_queue(page_size: int = 200, *, complete=False):
 
 
 # Cached Sonarr requested-series lookup
-_SONARR_REQ_CACHE: dict[str, object] = {"ts": 0.0, "rows": []}
 _SONARR_REQ_TTL_SEC = 300  # 5 minutes
 
 
@@ -144,16 +134,29 @@ def _norm_title(s: str) -> str:
 
 
 def _get_all_series_cached(force: bool = False):
-    now = time.time()
-    ts = float(_SONARR_REQ_CACHE.get("ts") or 0.0)
-    if (not force) and (now - ts) < _SONARR_REQ_TTL_SEC and isinstance(_SONARR_REQ_CACHE.get("rows"), list):
-        return _SONARR_REQ_CACHE["rows"]  # type: ignore
-
-    data = _sonarr_get("/api/v3/series", params=None) or []
-    rows = data if isinstance(data, list) else []
-    _SONARR_REQ_CACHE["ts"] = now
-    _SONARR_REQ_CACHE["rows"] = rows
-    return rows
+    base, headers = _sonarr_base(), _sonarr_headers()
+    key = hashlib.sha256(repr((base, sorted(headers.items()))).encode()).digest()
+    with _refresh[key[0] % len(_refresh)]:
+        with _guard:
+            entry = _catalogs.get(key)
+            if not force and entry and entry[0] > time.monotonic():
+                _catalogs.move_to_end(key)
+                return [dict(row) for row in entry[1]]
+            _catalogs.pop(key, None)
+        r = requests.get(base + "/api/v3/series", headers=headers,
+                         timeout=30, allow_redirects=False)
+        if r.status_code != 200:
+            raise requests.HTTPError("Sonarr catalog unavailable")
+        data = r.json()
+        if not isinstance(data, list) or any(
+                not isinstance(row, dict) or type(row.get("id")) is not int for row in data):
+            raise ValueError("Unexpected Sonarr catalog")
+        rows = [{k: row[k] for k in _fields if k in row} for row in data]
+        with _guard:
+            _catalogs[key] = (time.monotonic() + _SONARR_REQ_TTL_SEC, rows)
+            while len(_catalogs) > 16:
+                _catalogs.popitem(last=False)
+        return [dict(row) for row in rows]
 
 
 def find_requested_series_batch(items: list[dict]) -> dict[str, dict]:

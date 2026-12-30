@@ -1,3 +1,5 @@
+from .downloads import queue_episodes
+from app.clients.sonarr_calendar import calendar_rows
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape as xml_escape
 
@@ -393,14 +395,11 @@ def _build_airing_tonight_missing_for_user(user_id: int, limit: int):
     end_date = (now + timedelta(days=14)).date().isoformat()
 
     try:
-        cal_resp = requests.get(
-            f"{sonarr_url}/api/v3/calendar",
+        cal_rows = calendar_rows(sonarr_url,
             headers=headers,
             params={"start": start_date, "end": end_date, "includeSeries": "true"},
             timeout=30,
         )
-        cal_resp.raise_for_status()
-        cal_rows = cal_resp.json() or []
     except Exception:
         cal_rows = []
 
@@ -421,9 +420,7 @@ def _build_airing_tonight_missing_for_user(user_id: int, limit: int):
     seen = set()
     queued_keys = set()
 
-    for rec in queue_rows:
-        ep = rec.get("episode") or {}
-        series = rec.get("series") or {}
+    for series, ep in queue_episodes(queue_rows):
         key = (
             series.get("id"),
             ep.get("seasonNumber"),
@@ -459,10 +456,10 @@ def _build_airing_tonight_missing_for_user(user_id: int, limit: int):
         )
 
         status_bits = ["Airs tonight"]
-        if missing:
-            status_bits.append("Missing")
-        elif key in queued_keys:
+        if key in queued_keys:
             status_bits.append("In queue")
+        elif missing:
+            status_bits.append("Missing")
 
         out.append({
             "series": series_title,

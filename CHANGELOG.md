@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0-rc.1
+
+- Detect Sonarr 4 and 5 for calendar requests. Request series metadata directly and isolate cached metadata by connection.
+- Improve grouped download progress, missing episode handling and finale badges. Avoid premiere badges for specials.
+- Keep the next episode on each Watchlist card and show the correct episode for each calendar date.
+- Show provider errors and retry controls on desktop and mobile dashboards. Allow fresh installations and Sonarr-only accounts to open Home.
+- Preserve watch-and-delete TV suggestions in Next Up.
+
+Back up SQLite and the signing key before upgrading. Test with a separate database. Sonarr 5 remains experimental.
+
 ## 2.1.0-rc.1
 
 ### Rewind
