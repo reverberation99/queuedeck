@@ -26,8 +26,10 @@
               <option value="aggregate">Aggregate</option>
               <option value="tmdb_trending">TMDb Trending</option>
               <option value="tmdb_popular">TMDb Popular</option>
+              {% if trakt_configured %}
               <option value="trakt_trending">Trakt Trending</option>
               <option value="trakt_popular">Trakt Popular</option>
+              {% endif %}
               <option value="tvmaze_airing">TVMaze Airing</option>
             </optgroup>
             <optgroup label="Movies" id="discoverLetterboxdOptgroup">
@@ -218,6 +220,6 @@
     </div>
   </div>
 
-  <script src="/static/v2/discover.js"></script>
+  <script src="/static/v2/discover.js?v=rc5-discover"></script>
   </body>
 </html>

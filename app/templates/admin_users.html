@@ -16,7 +16,7 @@
 <dialog id="create" aria-labelledby="addTitle">
 <header><h2 id="addTitle">Add user</h2><button data-close aria-label="Close">×</button></header>
 <p>Create an account, then choose services. You can also set them up later.</p>
-<form method="post" action="/admin/users/create">
+<form method="post" action="/admin/users/create"><input type="hidden" name="_form_token" value="{{ form_token() }}">
 <label>Username<input name="username" autocomplete="off" required minlength="3" autofocus></label>
 <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"></label>
 <label><input type="checkbox" name="is_active" checked> Allow sign-in</label>
@@ -41,7 +41,7 @@
 <p>Created {{ (u.created_at or '—')[:10] }} · Last login {{ (u.last_login_at or 'Never')[:10] }}</p>
 <a class="primary" href="{{ url }}">Manage connections →</a>
 <details><summary>Reset password</summary>
-<form method="post" action="/admin/users/reset-password" data-confirm="Reset this account’s password?">
+<form method="post" action="/admin/users/reset-password" data-confirm="Reset this account’s password?"><input type="hidden" name="_form_token" value="{{ form_token() }}">
 <input type="hidden" name="user_id" value="{{ u.id }}">
 <label>New password<input type="password" name="new_password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"></label>
 <button>Reset password</button></form></details>
@@ -49,7 +49,7 @@
 {% if own %}<p>You can’t deactivate yourself or remove your own administrator access.</p>
 {% else %}
 {% for path,label in [('admin','Remove admin access' if u.is_admin else 'Grant admin access'),('active','Deactivate account' if u.is_active else 'Activate account')] %}
-<form method="post" action="/admin/users/toggle-{{ path }}" data-confirm="{{ label }} for {{ u.username }}?">
+<form method="post" action="/admin/users/toggle-{{ path }}" data-confirm="{{ label }} for {{ u.username }}?"><input type="hidden" name="_form_token" value="{{ form_token() }}">
 <input type="hidden" name="user_id" value="{{ u.id }}"><button class="warn">{{ label }}</button></form>
 {% endfor %}{% endif %}
 </dialog>

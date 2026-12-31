@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
  p.wait_for_selector('#qdSeerrSearchModal')
  p.click('#qdCloseSeerrSearch')
  p.click('#deckProfile')
- p.wait_for_selector('#deck a[href="/logout"]')
+ p.wait_for_selector('#deck form[action="/logout"] button')
  p.keyboard.press("Escape")
  p.click('#bell summary')
  p.click('#markRead')

@@ -4,7 +4,7 @@
 ('/','Home','M3 10L12 3L21 10V21H15V14H9V21H3Z'),
 ('/discover','Discover','M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M16 8L10 10 8 16 14 14Z'),
 ('/watchlist','Watchlist','M5 3H19V22L12 17L5 22Z'),
-('/watchlist?tab=seen','Review / Rate','M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z'),
+('/watchlist?tab=seen','Rate & Recommend','M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z'),
 ('/stats','Statistics','M5 20V13M12 20V4M19 20V9'),
 ('/hidden','Hidden items','M3 3L21 21M3 10L1 12Q7 21 15 18M8 6Q16 3 23 12L20 15'),
 ('/settings','Preferences','M3 7H8M12 7H21M3 17H14M18 17H21M8 4H12V10H8ZM14 14H18V20H14Z')] %}
@@ -20,7 +20,7 @@
 <nav id="rail" aria-label="QueueDeck">
 <a href="/" class="wordmark" aria-label="QueueDeck"><img src="/static/icons/favicon.svg?v=prism1" width="32" height="32" alt=""><strong>QueueDeck</strong></a>
 {% for url,label,path in links %}
-<a href="{{url}}" title="{{label}}" aria-label="{{label}}" {% if request.path == url %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="{{path}}"/></svg><strong>{{label}}</strong>{% if url == '/now-watching' %}<span id="watchBadge" hidden></span>{% elif url == '/downloads' %}<span id="queueBadge" data-enabled="{{ 1 if queue_badge else 0 }}" hidden></span>{% endif %}</a>
+<a href="{{url}}" title="{{label}}" aria-label="{{label}}" {% if (request.path == '/watchlist' and url == ('/watchlist?tab=seen' if request.args.get('tab') in ['seen','recommended','sent'] else '/watchlist')) or (request.path != '/watchlist' and request.path == url) %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="{{path}}"/></svg><strong>{{label}}</strong>{% if url == '/watchlist?tab=seen' %}<span id="recommendBadge" hidden></span>{% elif url == '/now-watching' %}<span id="watchBadge" hidden></span>{% elif url == '/downloads' %}<span id="queueBadge" data-enabled="{{ 1 if queue_badge else 0 }}" hidden></span>{% endif %}</a>
 {% endfor %}
 <small>{{ app_version }}</small>
 </nav>
@@ -44,7 +44,7 @@
 <details id="bell"><summary aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M4 17H20L18 13V9A6 6 0 0 0 6 9V13ZM10 21H14"/></svg><small id="unread" hidden></small></summary>
 <div class="popover2"><b>Notifications</b><div id="updates"></div><button id="markRead">Mark all read</button></div></details>
 <details><summary id="deckProfile" aria-label="User profile"><b>{{current_user.username[:1]|upper if current_user else 'Q'}}</b> ▾</summary>
-<div class="popover2"><b>{{current_user.username if current_user else ''}}</b><a href="/settings">Preferences</a><a href="/stats">Statistics</a><a href="/logout">Sign out</a></div></details>
+<div class="popover2"><b>{{current_user.username if current_user else ''}}</b><a href="/settings">Preferences</a><a href="/stats">Statistics</a><form method="post" action="/logout"><input type="hidden" name="_form_token" value="{{ form_token() }}"><button class="deckLogout" type="submit">Sign out</button></form></div></details>
 </div></div>
 {% if home %}
 <div id="feature" hidden>
@@ -59,6 +59,6 @@
 <button data-layout="grid">Grid</button> <button data-layout="list">List</button></div></div>
 {% endif %}
 </div>
-<script defer src="/static/v2/deck.js"></script>
+<script defer src="/static/v2/deck.js?v=library4"></script>
 
 {% if current_user and current_user.is_admin %}<script defer src="/static/v2/watching.js"></script><script defer src="/static/v2/downloads.js"></script>{% endif %}

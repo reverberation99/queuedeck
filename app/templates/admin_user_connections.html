@@ -27,7 +27,7 @@
         {% endfor %}
       {% endif %}
     {% endwith %}
-    <form id="services" method="post" action="/admin/users/{{ target_user['id'] }}/connections">
+    <form id="services" method="post" action="/admin/users/{{ target_user['id'] }}/connections"><input type="hidden" name="_form_token" value="{{ form_token() }}">
 <details class="service" data-service="jellyfin">
 <summary><span class="portrait">J</span><span><strong>Jellyfin</strong><p>Playback, watch history and libraries</p></span><span class="badge">Checking setup</span></summary>
 <div class="inside"><h3>1 · Connect your server</h3>          <div class="field full">
@@ -166,7 +166,7 @@
       <div class="hint" style="margin-bottom:12px;">
         This clears both admin-managed connection settings and user-saved preferences for this QueueDeck user.
       </div>
-      <form method="post" action="/admin/users/{{ target_user['id'] }}/connections/clear-data" data-confirm="Clear all connection settings and preferences for {{ target_user.username }}?">
+      <form method="post" action="/admin/users/{{ target_user['id'] }}/connections/clear-data" data-confirm="Clear all connection settings and preferences for {{ target_user.username }}?"><input type="hidden" name="_form_token" value="{{ form_token() }}">
         <button class="btn danger" type="submit">Clear User Data</button>
       </form>
 </details></main>

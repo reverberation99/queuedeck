@@ -165,3 +165,9 @@ body.q2 #qdSeerrSearchModal,body.q2 #qdSeerrTvChoiceModal{z-index:10200!importan
     border:0; background:transparent; color:#fff; font:24px/1 system-ui; padding:0; cursor:pointer;
   }
 }
+#rail a[href="/watchlist?tab=seen"]{position:relative;gap:7px;font-size:13px}
+#recommendBadge{margin-left:auto;min-width:20px;padding:1px 4px;background:#7454ed;color:white;border-radius:20px;text-align:center;font:700 12px/18px system-ui}
+@media(min-width:901px){.fold #recommendBadge{position:absolute;right:-5px;top:0}}
+
+#deck .deckLogout{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:10px 0;width:100%;text-align:left}
+#deck .deckLogout:hover{color:var(--mint)}

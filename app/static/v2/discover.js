@@ -144,12 +144,10 @@
       if (discoverPrefetchCache.has(key)){
         const cached = discoverPrefetchCache.get(key);
         discoverPrefetchCache.delete(key);
-        console.debug("[discover-prefetch] cache-hit", key);
         return cached;
       }
 
       if (discoverPrefetchInFlight.has(key)){
-        console.debug("[discover-prefetch] await-inflight", key);
         const inflight = discoverPrefetchInFlight.get(key);
         try{
           const cached = await inflight;
@@ -160,7 +158,6 @@
         }catch(_){}
       }
 
-      console.debug("[discover-prefetch] direct-fetch", key);
       const r = await fetch(discoverBuildUrl(page), {
         cache: "no-store",
         credentials: "same-origin"
@@ -173,7 +170,6 @@
       const key = discoverPrefetchKey(page);
       if (discoverPrefetchCache.has(key) || discoverPrefetchInFlight.has(key)) return;
 
-      console.debug("[discover-prefetch] start", key);
 
       const promise = fetch(discoverBuildUrl(page), {
         cache: "no-store",
@@ -183,15 +179,14 @@
           const j = await r.json().catch(() => ({}));
           if (r.ok && j && j.ok){
             const payload = { r: { ok: true, status: r.status }, j };
+            if (j.unavailable?.length) return null;
+            if (discoverPrefetchCache.size >= 8) discoverPrefetchCache.delete(discoverPrefetchCache.keys().next().value);
             discoverPrefetchCache.set(key, payload);
-            console.debug("[discover-prefetch] ready", key, Array.isArray(j.items) ? j.items.length : 0);
             return payload;
           }
-          console.debug("[discover-prefetch] not-ok", key, r.status);
           return null;
         })
         .catch((e) => {
-          console.debug("[discover-prefetch] error", key, String(e && e.message || e || ""));
           return null;
         })
         .finally(() => {
@@ -1481,11 +1476,12 @@
       }, 30000);
 
       // Only advance after the whole batch succeeds. Retrying never skips a page.
+      const unavailable = new Set();
       let cursor = discoverPage;
       let exhausted = discoverExhausted;
       let queue = discoverPending.slice();
       try{
-        if (!append) await qdLoadForYouProfile();
+        if (!append && discoverSort?.value === "for_you") await qdLoadForYouProfile();
         if (checkOwned && queue.length) queue = await excludeOwned(queue);
         if (!active()) return;
         for (let n=0; n<discoverPageBudget && queue.length<limit && !exhausted; n++){
@@ -1493,9 +1489,10 @@
           if (!active()) return;
           if (!r.ok || !j?.ok || !Array.isArray(j.items)){
             if (!append && j?.error === "tmdb_not_configured") return renderNotConfigured();
-            if (j?.error === "trakt_not_configured") throw new Error("Configure Trakt in Preferences.");
+            if (j?.error === "trakt_not_configured") throw new Error("Trakt is unavailable. Refresh Discover to update the source list.");
             throw new Error(j?.error || ("HTTP " + r.status));
           }
+          for (const name of j.unavailable || []) unavailable.add(name);
           cursor++;
           exhausted = j.source_exhausted === true;
           let rows = dedupeDiscoverItems(prepareDiscoverItems(j.items),append);
@@ -1506,6 +1503,7 @@
         if (!active()) return;
         discoverHasMore = !exhausted || queue.length > limit;
         renderItems(queue.slice(0,limit),append);
+        if (unavailable.size) setStatus("Some results are missing. Temporarily unavailable — " + [...unavailable].join(", "), "bad");
         discoverPending = queue.slice(limit);
         discoverPage = cursor;
         discoverExhausted = exhausted;

@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>QueueDeck • Watchlist</title>
+  {% set view = request.args.get('tab','tv') %}
+  {% if view not in ['tv','movies','calendar','recommended','seen','sent'] %}{% set view = 'tv' %}{% endif %}
+  {% set review = view in ['seen','recommended','sent'] %}
+  {% set heading = 'Rate & Recommend' if review else 'Watchlist' %}
+  <title>QueueDeck • {{ heading }}</title>
 
   <link rel="icon" type="image/svg+xml" href="/static/icons/favicon.svg?v=prism1" />
   <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png?v=prism1" />
@@ -15,45 +19,34 @@
   
 <link rel="stylesheet" href="/static/v2/watchlist.css">
 <link rel="stylesheet" href="/static/v2/deck.css">
+<link rel="stylesheet" href="/static/v2/library.css?v=reliable5">
 </head>
 <body class="q2 watchlist signed">
 {% include '_deck.html' %}
-  <div class="wrap">
-    <div class="topbar">
-      <div class="brand">
-        <a class="logo" href="/">
-          <img src="/static/icons/icon-192.png?v=prism1" alt="QueueDeck">
-        </a>
-        <div>
-          <h1>QueueDeck • Watchlist</h1>
-          <div class="sub">Full requested media timeline for your account</div>
-        </div>
-      </div>
-
-      <div class="actions">
-        <a class="btn" href="/">Dashboard</a>
-        <a class="btn primary" href="/discover">Discover</a>
-
-        
-      </div>
-    </div>
-
+  <main id="libraryPage" data-view="{{ view }}">
+    <header>
+      <small>MY LIBRARY</small>
+      <h1>{{ heading }}</h1>
+      <p>{% if view == 'sent' %}See who you’ve recommended titles to.{% elif view == 'recommended' %}Personal picks and ratings from your community.{% else %}{{ 'Rate what you’ve watched or recommend a title to someone.' if review else 'Track upcoming episodes and movie releases.' }}{% endif %}</p>
+    </header>
     <section class="panel">
-      <div class="panelHead">
-        <div class="panelTitle">
-          <h2>Watchlist</h2>
-          <div class="sub">TV sorted by air date • Movies sorted by release date • Calendar grouped by day</div>
+      {% if review %}
+      <nav class="watchlistTabsRow" aria-label="Rate and recommend">
+        <div class="tabs">
+          {% for key,label in [('seen','Watched'),('recommended','For You'),('sent','Sent')] %}
+          <a class="tab{{ ' active' if key == view }}" href="/watchlist?tab={{ key }}" {% if key == view %}aria-current="page"{% endif %}>{{ label }}</a>
+          {% endfor %}
         </div>
-
+        {% if view == 'recommended' %}<button id="readRecommendations" class="miniBtn" hidden>Mark recommendations read</button>{% endif %}
+      </nav>
+      {% else %}
+      <div class="panelHead">
         <div class="watchlistTabsRow">
           <div class="tabs">
-            <button class="tab active" type="button" data-tab="tv">TV</button>
-            <button class="tab" type="button" data-tab="movies">Movies</button>
-            <button class="tab" type="button" data-tab="calendar">Calendar</button>
-            <button class="tab" type="button" data-tab="seen">Seen</button>
-            <button class="tab" type="button" data-tab="recommended">Recommended to You</button>
+            {% for key,label in [('tv','TV'),('movies','Movies'),('calendar','Calendar')] %}
+            <button class="tab{{ ' active' if key == view }}" aria-pressed="{{ 'true' if key == view else 'false' }}" type="button" data-tab="{{ key }}">{{ label }}</button>
+            {% endfor %}
           </div>
-
           <div class="watchlistHelpWrap">
             <button class="watchlistHelpBtn" id="watchlistHelpBtn" type="button" aria-expanded="false" aria-haspopup="dialog" title="How watchlist sources work">?</button>
             <div class="watchlistHelpPop" id="watchlistHelpPop" aria-hidden="true">
@@ -68,6 +61,7 @@
         </div>
       </div>
 
+      {% endif %}
       <div class="panelBody">
         <div class="error" id="watchlistError"></div>
 
@@ -90,24 +84,37 @@
               inputmode="search"
               autocomplete="off"
               spellcheck="false"
-              placeholder="Search watchlist..."
-              aria-label="Search watchlist"
+              placeholder="Search {{ "watched titles" if view == "seen" else "recommendations" if review else "watchlist" }}..."
+              aria-label="Search {{ "watched titles" if view == "seen" else "recommendations" if review else "watchlist" }}"
             />
             <button id="watchlistSearchClear" class="searchClear" type="button" aria-label="Clear search">✕</button>
           </div>
         </div>
 
-        <div class="loading" id="watchlistLoading">Loading watchlist…</div>
+        <div class="loading" id="watchlistLoading">Loading {{ "ratings" if view == "seen" else "recommendations" if review else "watchlist" }}…</div>
 
-        <div class="list" id="watchlistTV"></div>
+        <div class="list hidden" id="watchlistTV"></div>
         <div class="list hidden" id="watchlistMovies"></div>
         <div class="list hidden" id="watchlistCalendar"></div>
+        {% if view == 'seen' %}
+        <div id="ratingFilters" role="group" aria-label="Rating status">
+          {% for mode in ['Unrated','Rated','All'] %}
+          <button type="button" data-status="{{ mode }}" aria-pressed="{{ 'true' if mode == 'Unrated' else 'false' }}">{{ mode }}</button>
+          {% endfor %}
+        </div>
+        <dialog id="shareTitle" aria-labelledby="shareHeading"></dialog>
+        {% endif %}
         <div class="list hidden" id="watchlistSeen"></div>
         <div class="list hidden" id="watchlistRecommended"></div>
       </div>
     </section>
-  </div>
+  </main>
 
-  <script src="/static/v2/watchlist.js"></script>
+  <dialog id="scheduleDay" aria-labelledby="dayHeading">
+    <form method="dialog"><button class="miniBtn">Close</button></form>
+    <h2 id="dayHeading"></h2><div id="dayItems"></div>
+  </dialog>
+  <script src="/static/v2/schedule.js?v=1"></script>
+  <script src="/static/v2/watchlist.js?v=cleanup5"></script>
 </body>
 </html>

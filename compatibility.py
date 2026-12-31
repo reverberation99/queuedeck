@@ -29,6 +29,8 @@ print(json.dumps(sorted([r.rule,sorted(r.methods),r.endpoint] for r in app.url_m
             _create_user("sender","test123456",True)
             _create_user("viewer","test123456")
     a,b=app.test_client(),app.test_client()
+    for browser in (a,b):
+        browser.environ_base["HTTP_ORIGIN"]="http://localhost"
     assert a.get('/').status_code==302
     for c,user in [(a,'sender'),(b,'viewer')]:
         assert c.post('/login',data=dict(username=user,password='test123456')).status_code==302
@@ -41,7 +43,7 @@ print(json.dumps(sorted([r.rule,sorted(r.methods),r.endpoint] for r in app.url_m
     assert b.get(path).json['count']==1 and a.get(path).json['count']==0
     assert b.post(path+'/mark-seen',json={}).json['ok']
     assert b.get(path).json['count']==0
-    assert b.get('/logout').status_code==302 and b.get('/').status_code==302
+    assert b.post('/logout').status_code==302 and b.get('/').status_code==302
     with sqlite3.connect(os.environ['DB_PATH']) as db:
         assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
     print('Passed authentication, admin restriction, recommendations, mark seen, logout and integrity checks')

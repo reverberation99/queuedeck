@@ -104,12 +104,20 @@
     notify();
   }
   async function viewRecommendations(){
-    try{await markRecommendations()}catch{}
+
     location.href="/watchlist?tab=recommended";
   }
   function notify(){
     let read=[];
     try {read=JSON.parse(get("read")||"[]")} catch {}
+    const badge=$("#recommendBadge");
+    if (badge){
+      badge.hidden=!recs.count;
+      badge.textContent=recs.count>99?"99+":String(recs.count);
+      badge.parentElement.setAttribute("aria-label","Rate & Recommend"+(recs.count?", "+recs.count+" unread":""));
+    }
+    const readButton=$("#readRecommendations");
+    if (readButton) readButton.hidden=!recs.count;
     const count=recs.count+notices.filter(n=>!read.includes(n.key)).length;
     $("#unread").hidden=!count; $("#unread").textContent=count;
     $("#updates").textContent=notices.length||recs.count?"":"No recent updates.";
@@ -157,6 +165,14 @@
       recs={items:data.items||[],count:data.count||0};notify();
     }catch{$("#updates").textContent="Recommendations unavailable."}
   }
+  $("#readRecommendations")?.addEventListener("click",async e=>{
+    const btn=e.currentTarget;
+    btn.disabled=true;
+    try{await markRecommendations()}
+    catch{btn.textContent="Could not mark read · Retry"}
+    finally{btn.disabled=false}
+  });
+  window.addEventListener("pageshow",e=>{if(e.persisted)refreshRecs()});
   notify(); refreshRecs();
   $("#bell").ontoggle=()=>{if($("#bell").open)refreshRecs()};
   if(!$("#feature"))return;

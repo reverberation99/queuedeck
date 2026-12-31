@@ -40,6 +40,31 @@ CREATE TABLE IF NOT EXISTS user_admin_settings (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS user_direct_recommendations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_user_id INTEGER NOT NULL,
+    to_user_id INTEGER NOT NULL,
+    media_kind TEXT NOT NULL,
+    media_key TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    poster_url TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    seen INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(from_user_id, to_user_id, media_kind, media_key)
+);
+
+CREATE TABLE IF NOT EXISTS user_recommendation_state (
+    user_id INTEGER NOT NULL,
+    media_kind TEXT NOT NULL,
+    media_key TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, media_kind, media_key)
+);
+
 CREATE TABLE IF NOT EXISTS user_media_feedback (
     user_id INTEGER NOT NULL,
     media_kind TEXT NOT NULL,
@@ -64,7 +89,13 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     Safe to run multiple times.
     """
     conn.executescript(_SCHEMA_SQL)
-    conn.commit()
+    # Older installs predate unread status. Serialize the check and upgrade
+    # so simultaneous worker starts cannot add the same column twice.
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        columns = conn.execute("PRAGMA table_info(user_direct_recommendations)")
+        if "seen" not in {row[1] for row in columns}:
+            conn.execute("ALTER TABLE user_direct_recommendations ADD COLUMN seen INTEGER NOT NULL DEFAULT 0")
 
 
 # --- Connection helpers ------------------------------------------------

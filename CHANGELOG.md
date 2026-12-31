@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.2.0-rc.5
+
+- Check write requests and rotate form tokens. Restrict administrative actions and validate redirect destinations.
+- Preserve the previous rating if a save fails. Keep recommendation notes and read status across database upgrades.
+- Group watched episodes by series before looking up artwork. Skip history and Sonarr requests when the selected view does not need them.
+- Refresh Discover results when credentials change. Limit the source cache and keep available rows visible during an optional provider outage.
+
+### Upgrade testing
+
+An offline rehearsal used a copy of a 2.2.0-rc.3 database. Two RC5 startups preserved every original row and value. SQLite integrity checks passed before and after testing. Back up your own database, signing key and Compose configuration before upgrading.
+
+## 2.2.0-rc.4
+
+- Open Review / Rate directly and keep the most recently rated title available to recommend as you move through unrated items.
+- Switch between calendar and list views for upcoming airings.
+- Hide Trakt in Discover when no key is configured. Keep Letterboxd available independently.
+
+## 2.2.0-rc.3
+
+- Reorganize Preferences, Admin Settings, Users and Connections around common tasks.
+- Distinguish items removed from a library from temporary provider outages.
+
+## 2.2.0-rc.2
+
+- Save hidden Sonarr and Radarr titles per user. Recover missing movie names from TMDb when possible.
+
 ## 2.2.0-rc.1
 
 - Detect Sonarr 4 and 5 for calendar requests. Request series metadata directly and isolate cached metadata by connection.

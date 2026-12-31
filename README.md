@@ -5,9 +5,17 @@ A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next
 [Docker Hub](https://hub.docker.com/r/reverberation99/queuedeck) · [Stable branch](https://github.com/reverberation99/queuedeck/tree/main) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/reverberation99/queuedeck/issues)
 
 > [!IMPORTANT]
-> **QueueDeck 2.2 release candidate** · The quick start below installs stable 2.0.0. Once published, test `reverberation99/queuedeck:2.2.0-rc.1` with separate data and a separate signing key. Upgrades from 2.0 require signing in again.
+> **QueueDeck 2.2 release candidate** · The quick start below installs stable 2.0.0. Once published, test `reverberation99/queuedeck:2.2.0-rc.5` with separate data and a separate signing key. Upgrades from 2.0 require signing in again.
 
 ## New in 2.2
+
+- **Watchlist** lets you switch between a calendar and a list of upcoming airings.
+- **Review / Rate** opens directly. Rate a title to move to the next unrated item. You can still recommend the title you just rated.
+- **Discover** hides Trakt when no key is configured. Letterboxd works independently.
+- **Hidden items** keeps saved names when a movie or show leaves your library. Older entries may still show an ID if no title was saved and the provider can no longer identify it.
+- **Preferences** groups personal options together. Admins can manage shared services in **Admin Settings** and individual connections in **Users**.
+
+### Sonarr compatibility
 
 QueueDeck automatically selects the Sonarr calendar API. Keep Sonarr 4 installed or test the Sonarr 5 beta. Sonarr 4 uses API v3. Sonarr 5 uses API v5 for calendar data, with v3 compatibility for other requests. If version detection fails, the calendar uses v3. To override detection, set `QD_SONARR_CALENDAR_API` to `v3` or `v5` in the container environment. Remove the override to restore `auto`.
 
@@ -86,7 +94,7 @@ The dashboard puts your own viewing queue first. On a phone, swipe through poste
 - **Home** brings together Continue Watching, Next Up, unwatched movies and upcoming episodes. Missing episodes keep their red border even when they have a gold finale badge.
 - **Discover** lets you browse movies, TV and anime, hide titles already in your library or requested, and choose how many results to load at a time.
 - **Search** suggests titles as you type. Check library availability and send requests through Seerr.
-- **Watchlist and recommendations** let you save titles for later, recommend something to another user and check notifications.
+- **Watchlist and Review / Rate** let you save titles for later, recommend something to another user and check notifications.
 - **Preferences and statistics** give each account its own dashboard sections, item limits and viewing statistics.
 
 ### Admin-only activity

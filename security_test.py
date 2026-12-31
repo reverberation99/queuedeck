@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory() as tmp:
         db.commit()
     c=app.test_client()
     base='https://localhost'
+    c.environ_base['HTTP_ORIGIN']=base
     login=c.post('/login',base_url=base,data=dict(username='viewer',password='temporary-only'))
     assert all(k in login.headers['Set-Cookie'] for k in ['Secure','HttpOnly','SameSite=Lax'])
     for path in ['/','/settings/api','/health','/static/v2/deck.css','/404-test']:
@@ -46,3 +47,42 @@ with tempfile.TemporaryDirectory() as tmp:
     update_account(password_hash=generate_password_hash(secrets.token_hex()))
     assert c.get('/settings/api',base_url=base).status_code == 302
     print('Passed disabled account, role change and password reset session checks')
+
+    from unittest.mock import patch, Mock
+    from app import routes_settings
+    import re
+    with app.app_context():
+        _create_user('operator','temporary-only',True)
+        _create_user('reader','temporary-only')
+    client = app.test_client()
+    data = dict(username="reader",password="temporary-only")
+    for headers in ({},{"Origin":"null"},{"Origin":"https://other.invalid"},
+                    {"Origin":base,"Sec-Fetch-Site":"cross-site"}):
+        assert client.post('/login',base_url=base,data=data,headers=headers).status_code == 403
+    html = client.get('/login',base_url=base).text
+    token = re.search('name="_form_token" value="([^"]+)"', html)[1]
+    assert client.post('/login',base_url=base,data=dict(data,_form_token=token),
+                       headers={"Origin":"null"}).status_code == 302
+    assert client.get('/logout',base_url=base).status_code == 405
+    assert client.post('/logout',base_url=base,data={'_form_token':token}).status_code == 403
+    paths = ['/settings/test','/settings/jellyfin/users','/api/discover/clear-cache']
+    client.environ_base['HTTP_ORIGIN']=base
+    with patch('requests.get') as fetch:
+        for path in paths:
+            assert client.post(path,base_url=base,json={}).status_code == 403
+        fetch.assert_not_called()
+    assert client.post('/logout',base_url=base).status_code == 302
+    assert client.post('/login',base_url=base,data=dict(data,username='operator')).status_code == 302
+    assert client.post(paths[2],base_url=base).status_code == 200
+    with patch.object(routes_settings,'get_user_admin_settings',return_value={
+            'jellyfin_url':'https://saved.invalid','jellyfin_api_key':'fixture'}), \
+         patch.object(routes_settings,'_jellyfin_list_users',return_value=dict(ok=True)) as lookup:
+        assert client.post(paths[1],base_url=base,json=dict(jellyfin_url='https://unsaved.invalid')).status_code==200
+        lookup.assert_called_once_with('https://saved.invalid','fixture')
+    with patch('requests.get',return_value=Mock(status_code=302)) as fetch:
+        assert not routes_settings._test_sonarr('https://saved.invalid','fixture')['ok']
+        assert fetch.call_count==1 and fetch.call_args.kwargs['allow_redirects'] is False
+    with app.test_client() as proxy:
+        login=proxy.post('/login',base_url='http://localhost',data=data,headers={'Origin':base})
+        assert login.status_code==302
+    print('Passed write guard, form token rotation, admin-only actions, saved destinations, redirects and proxy login')

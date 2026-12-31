@@ -37,4 +37,4 @@
   {% endif %}
 {% endif %}
 
-<a href="/logout" role="menuitem" class="danger">Log Out</a>
+<form method="post" action="/logout"><input type="hidden" name="_form_token" value="{{ form_token() }}"><button type="submit" role="menuitem" class="danger">Log Out</button></form>

@@ -45,6 +45,8 @@ def create_app() -> Flask:
     )
 
     configure(app)
+    from .request_guard import install_request_guard
+    install_request_guard(app)
 
     # sessions/login
     app.config["SESSION_COOKIE_NAME"] = os.getenv("QD_COOKIE_NAME", "queuedeck2")

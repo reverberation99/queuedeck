@@ -1,5 +1,5 @@
 
-    const initialTab = new URLSearchParams(window.location.search).get("tab") || "tv";
+    const initialTab = document.getElementById("libraryPage").dataset.view;
 
     const state = {
       activeTab: initialTab,
@@ -26,7 +26,7 @@
         sort: "newest"
       },
       feedback: {},
-      directRecommend: { openKey: "", users: [], sent: {} },
+      directRecommend: { users: [], sent: {} },
       query: "",
       movieSort: "smart_date",
     };
@@ -86,7 +86,7 @@
 
     function rowPosterHTML(url, title){
       if (url){
-        return `<div class="rowPoster"><img src="${escapeHTML(url)}" alt="${escapeHTML(title)}"></div>`;
+        return `<div class="rowPoster"><img loading="lazy" decoding="async" src="${escapeHTML(url)}" alt="${escapeHTML(title)}"></div>`;
       }
       return `<div class="rowPoster">No<br>Poster</div>`;
     }
@@ -203,8 +203,8 @@
 
     function renderCalendarItem(item){
       const poster = calendarPosterHTML(item.poster_url, item.title);
-      const sourceClass = item.source === "radarr" ? "radarr" : "sonarr";
-      const sourceLabel = item.source === "radarr" ? "Radarr" : "Sonarr";
+      const sourceClass = item.kind === "movie" ? "radarr" : "sonarr";
+      const sourceLabel = item.source === "seerr" ? "Seerr" : item.kind === "movie" ? "Radarr" : "Sonarr";
       const when = formatDate(item.date);
       const action = item.open_url
         ? `<a class="miniBtn" href="${escapeHTML(item.open_url)}" target="_blank" rel="noopener">Open ${escapeHTML(sourceLabel)}</a>`
@@ -217,7 +217,7 @@
             <div class="calendarTitle">${escapeHTML(item.title || "Untitled")}</div>
             ${item.subtitle ? `<div class="calendarSub">${escapeHTML(item.subtitle)}</div>` : ``}
             <div class="calendarMeta">
-              <span class="calendarPill ${sourceClass}">${escapeHTML(sourceLabel)}</span>
+              ${scheduleBadge(item) ? badgeHTML(scheduleBadge(item),"tv") : ""}<span class="calendarPill ${sourceClass}">${escapeHTML(sourceLabel)}</span>
               <span>${escapeHTML(when)}</span>
             </div>
           </div>
@@ -368,6 +368,7 @@
         source: item.source || "jellyfin",
         title: item.title || "",
         poster_url: item.poster_url || "",
+        note: current.note || "",
         rating: Object.prototype.hasOwnProperty.call(patch, "rating") ? patch.rating : current.rating,
         recommended: Object.prototype.hasOwnProperty.call(patch, "recommended") ? !!patch.recommended : !!current.recommended,
       };
@@ -384,45 +385,15 @@
         throw new Error(j.error || ("HTTP " + r.status));
       }
 
-      state.feedback[key] = j.feedback || payload;
+      if (!j.feedback || feedbackCacheKey(j.feedback.media_kind,j.feedback.media_key) !== key ||
+          j.feedback.rating !== payload.rating || !!j.feedback.recommended !== payload.recommended){
+        throw new Error("Feedback save was not confirmed.");
+      }
+      state.feedback[key] = j.feedback;
       renderSeen();
-      // renderRecommendedFeed removed
 
       wireSeenFeedbackActions();
-      wireSeenFeedbackActions();
     }
-
-    async function loadSeenFeedback(){
-      const items = [
-        ...(Array.isArray(state.seen?.movies) ? state.seen.movies : []),
-        ...(Array.isArray(state.seen?.series) ? state.seen.series : []),
-      ].filter(item => item && item.media_kind && item.media_key);
-
-      const unique = new Map();
-      for (const item of items){
-        unique.set(feedbackCacheKey(item.media_kind, item.media_key), item);
-      }
-
-      const jobs = [];
-      for (const item of unique.values()){
-        jobs.push(
-          fetch(`/api/watchlist/feedback?media_kind=${encodeURIComponent(item.media_kind)}&media_key=${encodeURIComponent(item.media_key)}`, {
-            credentials: "same-origin",
-            cache: "no-store",
-          })
-          .then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j })))
-          .then(({ ok, j }) => {
-            if (ok && j.ok && j.feedback){
-              state.feedback[feedbackCacheKey(item.media_kind, item.media_key)] = j.feedback;
-            }
-          })
-          .catch(() => {})
-        );
-      }
-
-      await Promise.all(jobs);
-    }
-
 
     async function loadRecommendUsers(){
       if (Array.isArray(state.directRecommend?.users) && state.directRecommend.users.length) return;
@@ -440,9 +411,8 @@
     }
 
     function directRecommendPanelHTML(item){
-      const openKey = String(state.directRecommend?.openKey || "");
       const myKey = feedbackCacheKey(item.media_kind, item.media_key);
-      if (openKey !== myKey) return "";
+
 
       const users = Array.isArray(state.directRecommend?.users) ? state.directRecommend.users : [];
       const sent = state.directRecommend?.sent?.[myKey] || { recipients: [], everyone: false };
@@ -460,10 +430,10 @@
 
       return `
         <div class="directRecPanel" data-direct-panel="${escapeHTML(myKey)}">
-          <select data-direct-user="${escapeHTML(myKey)}">
+          <select aria-label="Recommend to" data-direct-user="${escapeHTML(myKey)}">
             ${options}
           </select>
-          <textarea data-direct-note="${escapeHTML(myKey)}" placeholder="Optional note..."></textarea>
+          <textarea aria-label="Optional note" data-direct-note="${escapeHTML(myKey)}" placeholder="Optional note..."></textarea>
           <div class="directRecActions">
             <button class="miniBtn" type="button" data-feedback-action="recommend-direct-send" data-media-kind="${escapeHTML(item.media_kind || "")}" data-media-key="${escapeHTML(item.media_key || "")}">Send</button>
             <button class="miniBtn" type="button" data-feedback-action="recommend-direct-cancel" data-media-kind="${escapeHTML(item.media_kind || "")}" data-media-key="${escapeHTML(item.media_key || "")}">Cancel</button>
@@ -487,6 +457,7 @@
       for (const item of (Array.isArray(j.items) ? j.items : [])){
         const key = feedbackCacheKey(item.media_kind, item.media_key);
         out[key] = {
+          ...item,
           recipients: Array.isArray(item.recipients) ? item.recipients : [],
           everyone: !!item.everyone,
         };
@@ -529,7 +500,8 @@
     function showToast(message, variant="success"){
       const host = ensureToastHost();
       const el = document.createElement("div");
-      el.className = `toast ${variant}`;
+      el.className = `toast ${variant === "error" ? "feedbackFailure" : variant}`;
+      el.setAttribute("role", variant === "error" ? "alert" : "status");
       el.textContent = message;
       host.appendChild(el);
 
@@ -539,6 +511,62 @@
         el.classList.remove("show");
         setTimeout(() => el.remove(), 220);
       }, 2200);
+    }
+
+    let ratingMode = "Unrated";
+    let ratingBusy = false;
+    const shareTitle = document.getElementById("shareTitle");
+    const filters = document.querySelectorAll("#ratingFilters button");
+    for (const button of filters) button.onclick = () => {
+      ratingMode = button.dataset.status;
+      renderSeen();
+      wireSeenFeedbackActions();
+    };
+
+    async function openShare(item){
+      await loadRecommendUsers();
+      shareTitle.innerHTML = `<h3 id="shareHeading">Recommend ${escapeHTML(item.title)}</h3>${directRecommendPanelHTML(item)}`;
+      shareTitle.shareItem = item;
+      wireSeenFeedbackActions();
+      shareTitle.showModal();
+    }
+
+    function ratingNotice(item, rating, previous){
+      const host = ensureToastHost();
+      host.querySelector(".ratingNotice")?.remove();
+      const box = document.createElement("div");
+      box.className = "toast show ratingNotice";
+      box.innerHTML = `<div role="status"><strong>${rating ? "★".repeat(rating) : "Rating removed"}</strong> ${escapeHTML(item.title)}</div>
+        <div><button type="button">Recommend</button><button type="button">Undo</button>
+        <button type="button" aria-label="Dismiss">×</button></div>`;
+      const [share,undo,dismiss] = box.querySelectorAll("button");
+      let timer;
+      const pause = () => clearTimeout(timer);
+      function resume(){
+        pause();
+        if (!box.matches(":hover, :focus-within")) timer = setTimeout(() => box.remove(), 10000);
+      }
+      box.onmouseenter = box.onfocusin = pause;
+      box.onmouseleave = box.onfocusout = () => requestAnimationFrame(resume);
+      dismiss.onclick = () => box.remove();
+      share.onclick = async () => {
+        if (ratingBusy) return;
+        share.disabled = true;
+        try { await openShare(item); box.remove(); }
+        catch { share.disabled = false; showToast("Could not load recipients.", "error"); }
+      };
+      undo.onclick = async () => {
+        if (ratingBusy || share.disabled) return;
+        ratingBusy = true;
+        try {
+          await saveFeedbackForItem(item, {rating:previous});
+          box.remove();
+          showToast("Rating undone.");
+        } catch { showToast("Could not undo rating.", "error"); }
+        finally { ratingBusy = false; }
+      };
+      host.appendChild(box);
+      resume();
     }
 
     function wireSeenFeedbackActions(){
@@ -557,39 +585,25 @@
 
           if (!item) return;
 
+          if (ratingBusy) return;
+          ratingBusy = true;
           try{
             const current = Number((getFeedbackForItem(item).rating || 0));
             const nextRating = (current === rating) ? null : rating;
+            const index = [...document.querySelectorAll(".seenRow")].indexOf(btn.closest(".seenRow"));
+            const keyboard = btn.matches(":focus-visible");
             await saveFeedbackForItem(item, { rating: nextRating });
+            ratingNotice(item,nextRating,current || null);
+            if (ratingMode === "Unrated"){
+              const rows = document.querySelectorAll(".seenRow");
+              const next = rows[index] || rows[0];
+              next?.scrollIntoView({block:"nearest"});
+              if (keyboard) (next?.querySelector("[data-rating]") || filters[1])?.focus();
+            }
           }catch(e){
             console.error(e);
-            alert("Rating save failed.");
-          }
-        });
-      });
-
-      document.querySelectorAll("[data-feedback-action='recommend']").forEach(btn => {
-        if (btn.dataset.boundFeedback === "1") return;
-        btn.dataset.boundFeedback = "1";
-        btn.addEventListener("click", async () => {
-          const mediaKind = btn.getAttribute("data-media-kind") || "";
-          const mediaKey = btn.getAttribute("data-media-key") || "";
-
-          const item = [
-            ...(Array.isArray(state.seen?.movies) ? state.seen.movies : []),
-            ...(Array.isArray(state.seen?.series) ? state.seen.series : []),
-          ].find(x => String(x.media_kind || "") === mediaKind && String(x.media_key || "") === mediaKey);
-
-          if (!item) return;
-
-          const fb = getFeedbackForItem(item);
-
-          try{
-            await saveFeedbackForItem(item, { recommended: !fb.recommended });
-          }catch(e){
-            console.error(e);
-            alert("Recommend save failed.");
-          }
+            showToast("Rating not confirmed. Please try again.", "error");
+          } finally { ratingBusy = false; }
         });
       });
 
@@ -608,10 +622,7 @@
           if (!item) return;
 
           try{
-            await loadRecommendUsers();
-            state.directRecommend.openKey = feedbackCacheKey(item.media_kind, item.media_key);
-            renderSeen();
-            wireSeenFeedbackActions();
+            if (!ratingBusy) await openShare(item);
           }catch(e){
             console.error(e);
             alert("Could not load users.");
@@ -623,9 +634,7 @@
         if (btn.dataset.boundFeedback === "1") return;
         btn.dataset.boundFeedback = "1";
         btn.addEventListener("click", async () => {
-          state.directRecommend.openKey = "";
-          renderSeen();
-          wireSeenFeedbackActions();
+          shareTitle.close();
         });
       });
 
@@ -633,19 +642,10 @@
         if (btn.dataset.boundFeedback === "1") return;
         btn.dataset.boundFeedback = "1";
         btn.addEventListener("click", async () => {
-          const mediaKind = btn.getAttribute("data-media-kind") || "";
-          const mediaKey = btn.getAttribute("data-media-key") || "";
-
-          const item = [
-            ...(Array.isArray(state.seen?.movies) ? state.seen.movies : []),
-            ...(Array.isArray(state.seen?.series) ? state.seen.series : []),
-          ].find(x => String(x.media_kind || "") === mediaKind && String(x.media_key || "") === mediaKey);
-
-          if (!item) return;
-
-          const key = feedbackCacheKey(item.media_kind, item.media_key);
-          const userEl = document.querySelector(`[data-direct-user="${key}"]`);
-          const noteEl = document.querySelector(`[data-direct-note="${key}"]`);
+          const item = shareTitle.shareItem;
+          if (!item || ratingBusy) return;
+          const userEl = shareTitle.querySelector("[data-direct-user]");
+          const noteEl = shareTitle.querySelector("[data-direct-note]");
 
           const choice = (userEl?.value || "").trim();
           const note = (noteEl?.value || "").trim();
@@ -655,6 +655,8 @@
             return;
           }
 
+          btn.disabled = true;
+          ratingBusy = true;
           try{
             if (choice === "__everyone__"){
               await saveFeedbackForItem(item, { recommended: true });
@@ -680,18 +682,17 @@
               }
             }
 
-            state.directRecommend.openKey = "";
-            // loadRecommendedFeed removed
+            shareTitle.close();
+            await loadSentRecommendations().catch(console.error);
 
             renderSeen();
-            // renderRecommendedFeed removed
 
             wireSeenFeedbackActions();
             showToast(choice === "__everyone__" ? "Recommended to everyone." : `Sent to ${choice}.`);
           }catch(e){
             console.error(e);
             alert("Recommendation failed: " + (e && e.message ? e.message : e));
-          }
+          } finally { btn.disabled = false; ratingBusy = false; }
         });
       });
     }
@@ -717,6 +718,19 @@
         series = [];
       } else if (state.seenTypeFilter === "tv"){
         movies = [];
+      }
+
+      const all = [...series,...movies];
+      const rated = all.filter(item => getFeedbackForItem(item).rating);
+      const totals = {All:all.length, Rated:rated.length, Unrated:all.length-rated.length};
+      for (const button of filters){
+        const mode = button.dataset.status;
+        button.textContent = mode + " (" + totals[mode] + ")";
+        button.setAttribute("aria-pressed", String(mode === ratingMode));
+      }
+      if (ratingMode === "Unrated"){
+        series = series.filter(item => !getFeedbackForItem(item).rating);
+        movies = movies.filter(item => !getFeedbackForItem(item).rating);
       }
 
       function row(item, kind){
@@ -760,32 +774,23 @@
               </div>
             </div>
           </div>
-          ${directRecommendPanelHTML(item)}
+
         `;
       }
 
       let html = "";
 
-      if (series.length){
-        html += `
-          <section class="calendarGroup">
-            <h3 class="calendarHeading">Recently Watched Series (${series.length})</h3>
-            ${series.map(item => row(item, "series")).join("")}
-          </section>
-        `;
+      if (ratingMode === "Rated"){
+        rated.sort((a,b) => String(getFeedbackForItem(b).updated_at || "").localeCompare(String(getFeedbackForItem(a).updated_at || "")));
+        html = rated.map(item => row(item,item.media_kind)).join("");
+      } else {
+        if (series.length) html += `<section class="calendarGroup"><h3 class="calendarHeading">Series (${series.length})</h3>${series.map(item => row(item,"series")).join("")}</section>`;
+        if (movies.length) html += `<section class="calendarGroup"><h3 class="calendarHeading">Movies (${movies.length})</h3>${movies.map(item => row(item,"movies")).join("")}</section>`;
       }
-
-      if (movies.length){
-        html += `
-          <section class="calendarGroup">
-            <h3 class="calendarHeading">Recently Watched Movies (${movies.length})</h3>
-            ${movies.map(item => row(item, "movies")).join("")}
-          </section>
-        `;
-      }
-
       if (!html){
-        html = `<div class="empty">${state.query ? "No seen items match your search." : "No seen items found."}</div>`;
+        const message = all.length ? (ratingMode === "Rated" ? "No ratings in this selection yet." : "All caught up! Open Rated to review or recommend a title.") :
+          (state.query ? "No watched titles match your search." : "No watched titles in this period.");
+        html = `<div class="empty">${message}</div>`;
       }
 
       container.innerHTML = html;
@@ -809,7 +814,7 @@ function renderLists(){
         ? movieRows.map(renderMovieRow).join("")
         : `<div class="empty">${state.query ? "No movie results match your search." : "No movie items found."}</div>`;
 
-      calEl.innerHTML = renderCalendarGroups(calRows);
+
 
       if (state.activeTab === "seen"){
         renderSeen();
@@ -817,33 +822,6 @@ function renderLists(){
       } else if (state.activeTab === "recommended"){
         renderRecommendedFeed();
       }
-    }
-
-    function ensureSeenLoaded(){
-      if (state.seenLoaded || state.seenLoading) return;
-
-      state.seenLoading = true;
-
-      const seenEl = document.getElementById("watchlistSeen");
-      if (seenEl){
-        seenEl.innerHTML = '<div class="empty">Loading ratings...</div>';
-      }
-
-      loadSeenFeedback()
-        .then(() => {
-          state.seenLoaded = true;
-          state.seenLoading = false;
-          renderSeen();
-          wireSeenFeedbackActions();
-        })
-        .catch((err) => {
-          console.error(err);
-          state.seenLoading = false;
-          const el = document.getElementById("watchlistSeen");
-          if (el){
-            el.innerHTML = '<div class="empty">Could not load ratings.</div>';
-          }
-        });
     }
 
     function renderCurrentTab(){
@@ -855,7 +833,7 @@ function renderLists(){
       const countEl = document.getElementById("watchlistCount");
       const movieSortEl = document.getElementById("movieSortSelect");
       const recControls = document.getElementById("recControls");
-      const seenRangeWrap = document.querySelector(".seenRangeField");
+      const seenRangeWrap = document.querySelector(".seenRangeField:not(#recControls)");
       const seenTypeWrap = document.querySelector(".seenTypeField");
 
       const showingTV = state.activeTab === "tv";
@@ -904,9 +882,7 @@ function renderLists(){
       }
       const recommendedCount = directRecs.length + communityRecs.length + communityRatings.length;
 
-      if (showingSeen){
-        ensureSeenLoaded();
-      }
+
 
       tvEl.classList.toggle("hidden", !showingTV);
       movieEl.classList.toggle("hidden", !showingMovies);
@@ -931,14 +907,16 @@ function renderLists(){
         seenTypeWrap.style.display = showingSeen ? "" : "none";
       }
 
-      document.querySelectorAll(".tab").forEach(btn => {
-        btn.classList.toggle("active", btn.getAttribute("data-tab") === state.activeTab);
+      document.querySelectorAll("button[data-tab]").forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
       });
 
       if (showingTV) countEl.textContent = `${tvRows.length} TV item(s)`;
       else if (showingMovies) countEl.textContent = `${movieRows.length} movie item(s)`;
-      else if (showingCal) countEl.textContent = `${calRows.length} calendar item(s)`;
-      else if (showingSeen) countEl.textContent = `${seenCount} seen item(s)`;
+      else if (showingCal) { if (ready) renderSchedule(calEl,calRows,countEl); }
+      else if (showingSeen) countEl.textContent = `${seenCount} watched`;
       else {
         countEl.textContent = `${recommendedCount} recommendation(s)`;
         renderRecommendedFeed();
@@ -956,8 +934,11 @@ function renderLists(){
     }
 
     function applyFilter(){
-      renderLists();
-      renderCurrentTab();
+      if (!ready) return;
+      if (initialTab === "seen"){ renderSeen(); wireSeenFeedbackActions(); }
+      else if (!["sent","recommended"].includes(initialTab)) renderLists();
+      if (initialTab === "sent") renderSent();
+      else renderCurrentTab();
       refreshSearchUI();
     }
 
@@ -979,6 +960,27 @@ function renderLists(){
     }
 
 
+    // Reuse in-flight and successful lookups only within this page.
+    const synopses = new Map();
+    document.addEventListener("toggle", async event => {
+      const panel = event.target;
+      if (!panel.matches?.("details.synopsis") || !panel.open) return;
+      const output = panel.querySelector("div");
+      const query = new URLSearchParams({kind: panel.dataset.kind, key: panel.dataset.key}).toString();
+      output.textContent = "Loading synopsis…";
+      if (!synopses.has(query)){
+        synopses.set(query, fetch("/api/watchlist/rating-synopsis?" + query, {cache:"no-store"})
+          .then(async response => {
+            if (!response.ok) return "";
+            const body = await response.json();
+            return body.overview || "";
+          }).catch(() => ""));
+      }
+      const text = await synopses.get(query);
+      if (!text) synopses.delete(query);
+      output.textContent = text || "Synopsis unavailable. Close and reopen to retry.";
+    }, true);
+
     async function loadCommunityRatings(){
       try{
         const r = await fetch("/api/watchlist/community-ratings", {
@@ -989,10 +991,13 @@ function renderLists(){
         if (!r.ok || !j.ok){
           throw new Error(j.error || ("HTTP " + r.status));
         }
-        state.communityRatings = Array.isArray(j.items) ? j.items : [];
+        if (!Array.isArray(j.items)) throw new Error("Ratings unavailable");
+        state.communityRatings = j.items;
+        state.ratingsUnavailable = false;
       }catch(err){
         console.error(err);
         state.communityRatings = [];
+        state.ratingsUnavailable = true;
       }
     }
 
@@ -1009,7 +1014,7 @@ function ensureRecommendedControls(){
   wrap.id = "recControls";
 
   wrap.innerHTML = `
-    <label>Filter</label>
+    <label>Community ratings</label>
     <div class="seenControl" id="recStarsControl">
       <button class="seenControlBtn"><span data-seen-control-value></span><span class="seenControlCaret">▾</span></button>
       <div class="seenControlMenu">
@@ -1130,7 +1135,7 @@ function renderRecommendedFeed(){
         const avg = Number(item.avg_rating || 0).toFixed(1);
         const count = Number(item.rating_count || 0);
 
-        const overview = String(item.overview || "").trim();
+
 
         const breakdownText = (Array.isArray(item.ratings) ? item.ratings : [])
           .map(r => `${r.user} — ${"★".repeat(Number(r.rating || 0))}`)
@@ -1155,12 +1160,10 @@ function renderRecommendedFeed(){
                 ${breakdownHtml}
               </div>
 
-              ${overview ? `
-                <div class="communityExtra">
-                  <div class="communityOverviewLabel">Synopsis:</div>
-                  <div class="communityOverview">${escapeHTML(overview)}</div>
-                </div>
-              ` : ``}
+              <details class="communityExtra synopsis" data-kind="${escapeHTML(item.media_kind)}" data-key="${escapeHTML(item.media_key)}">
+                <summary>Synopsis</summary>
+                <div aria-live="polite"></div>
+              </details>
             </div>
 
             ${item.open_url ? `<a class="miniBtn communityPlayBtn" href="${escapeHTML(item.open_url)}" target="_blank" rel="noopener noreferrer">▶ Play</a>` : ``}
@@ -1188,6 +1191,9 @@ function renderRecommendedFeed(){
         `;
       }
 
+      if (state.ratingsUnavailable){
+        html += '<div role="status" class="empty">Community ratings unavailable. <button type="button" class="miniBtn" id="retryRatings">Retry</button></div>';
+      }
       if (communityRatings.length){
         html += `
           <section class="calendarGroup">
@@ -1202,6 +1208,13 @@ function renderRecommendedFeed(){
       }
 
       el.innerHTML = html;
+      const retry = el.querySelector("#retryRatings");
+      if (retry) retry.onclick = async () => {
+        retry.disabled = true;
+        retry.textContent = "Retrying…";
+        await loadCommunityRatings();
+        applyFilter();
+      };
     }
 
 
@@ -1267,7 +1280,7 @@ function renderRecommendedFeed(){
       const wrap = document.createElement("div");
       wrap.className = "seenRangeField";
       wrap.innerHTML = `
-        <label>Seen range</label>
+        <label>Watch history</label>
         <div class="seenControl" id="seenRangeControl">
           <button class="seenControlBtn" type="button">
             <span data-seen-control-value></span>
@@ -1308,7 +1321,7 @@ function renderRecommendedFeed(){
       const wrap = document.createElement("div");
       wrap.className = "seenTypeField";
       wrap.innerHTML = `
-        <label>Seen type</label>
+        <label>Media type</label>
         <div class="seenControl" id="seenTypeControl">
           <button class="seenControlBtn" type="button">
             <span data-seen-control-value></span>
@@ -1337,7 +1350,17 @@ function renderRecommendedFeed(){
       );
     }
 
+    let requestNumber = 0;
+    let ready = false;
     async function loadWatchlist(){
+      const number = ++requestNumber;
+      const review = initialTab === "seen";
+      ready = false;
+      if (review) {
+        document.getElementById("watchlistSeen").replaceChildren();
+        state.seenLoaded = false;
+        state.seenLoading = true;
+      }
       const loading = document.getElementById("watchlistLoading");
       const err = document.getElementById("watchlistError");
 
@@ -1346,7 +1369,9 @@ function renderRecommendedFeed(){
       err.textContent = "";
 
       try{
-        const r = await fetch(`/api/watchlist?seen_range=${encodeURIComponent(state.seenRange || "3m")}`, {
+        const query = new URLSearchParams({view: review ? "seen" : "queue"});
+        if (review) query.set("seen_range", state.seenRange || "3m");
+        const r = await fetch("/api/watchlist?" + query, {
           credentials: "same-origin",
           cache: "no-store",
         });
@@ -1356,44 +1381,85 @@ function renderRecommendedFeed(){
           throw new Error(j.error || ("HTTP " + r.status));
         }
 
+        if (number !== requestNumber) return;
+        if (review){
+          if (!Array.isArray(j.feedback)) throw Error("Ratings unavailable");
+          state.feedback = {};
+          for (const item of j.feedback){
+            state.feedback[feedbackCacheKey(item.media_kind,item.media_key)] = item;
+          }
+          state.seenLoaded = true;
+          state.seenLoading = false;
+        }
+        ready = true;
         state.tv = Array.isArray(j.tv) ? j.tv : [];
         state.movies = Array.isArray(j.movies) ? j.movies : [];
         state.calendar = Array.isArray(j.calendar) ? j.calendar : [];
-      state.seen = j.seen || { movies: [], series: [] };
+        state.seen = j.seen || { movies: [], series: [] };
 
-        // defer heavy loads until tabs are opened
         applyFilter();
       }catch(e){
         console.error(e);
+        if (number !== requestNumber) return;
         err.style.display = "block";
-        err.textContent = "Watchlist failed to load: " + (e.message || e);
+        err.textContent = review ? "Could not load ratings. Refresh to retry." : "Could not load the watchlist. Refresh to retry.";
         document.getElementById("watchlistCount").textContent = "0 item(s)";
       }finally{
+        if (number === requestNumber) loading.style.display = "none";
+      }
+    }
+
+    async function activate(tab){
+      state.activeTab = tab;
+      renderCurrentTab();
+      if (!ready) document.getElementById("watchlistCount").textContent = "Loading…";
+    }
+
+    function renderSent(){
+      const rows = Object.values(state.directRecommend.sent)
+        .filter(item => itemMatchesQuery({...item, subtitle:item.recipients.join(" ")}))
+        .sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)));
+      document.getElementById("watchlistCount").textContent = rows.length + " sent";
+      const list = document.getElementById("watchlistRecommended");
+      list.classList.remove("hidden");
+      list.innerHTML = rows.map(item => {
+        const people = [...(item.everyone ? ["Everyone"] : []), ...item.recipients];
+        return '<div class="row sentRow">'+rowPosterHTML(item.poster_url,item.title)+
+          '<div class="rowMain"><div class="rowTitle">'+escapeHTML(item.title || "Untitled")+
+          '</div><div class="rowSub">Recommended to '+escapeHTML(people.join(", "))+
+          '</div><div class="rowDate">'+(item.media_kind === "series" ? "Series" : "Movie")+
+          '</div></div></div>';
+      }).join("") || '<div class="empty">'+(state.query ? "No matching recommendations." : "Recommend a title from Watched to see it here.")+'</div>';
+    }
+    async function openRecommendations(){
+      const loading = document.getElementById("watchlistLoading");
+      const error = document.getElementById("watchlistError");
+      loading.style.display = "block";
+      try {
+        if (initialTab === "sent") await loadSentRecommendations();
+        else await Promise.all([loadRecommendedFeed(),loadCommunityRatings()]);
+        ready = true;
+        applyFilter();
+      } catch {
+        error.style.display = "block";
+        error.textContent = "Could not load recommendations. Refresh to retry.";
+        document.getElementById("watchlistCount").textContent = "Unavailable";
+      } finally {
         loading.style.display = "none";
       }
     }
 
-    document.querySelectorAll(".tab").forEach(btn => {
+    document.querySelectorAll("[data-tab]").forEach(btn => {
       btn.addEventListener("click", () => {
-        state.activeTab = btn.getAttribute("data-tab") || "tv";
-
-        if (state.activeTab === "seen"){
-          ensureSeenLoaded();
-        }
-
-        if (state.activeTab === "recommended" && !state.recommendedLoaded){
-          state.recommendedLoaded = true;
-          Promise.all([
-            loadRecommendUsers(),
-            loadSentRecommendations(),
-            loadRecommendedFeed(),
-            loadCommunityRatings()
-          ]).then(()=>{
-            renderRecommendedFeed();
-          });
-        }
-        renderCurrentTab();
+        const url = new URL(location.href);
+        url.searchParams.set("tab", btn.dataset.tab);
+        if (url.href !== location.href) history.pushState(null,"",url);
+        activate(btn.dataset.tab);
       });
+    });
+    window.addEventListener("popstate", () => {
+      const tab = new URL(location.href).searchParams.get("tab");
+      if (["tv","movies","calendar"].includes(initialTab)) activate(["movies","calendar"].includes(tab) ? tab : "tv");
     });
 
     const searchEl = document.getElementById("watchlistSearch");
@@ -1497,8 +1563,16 @@ function renderRecommendedFeed(){
     }
 
     wireRecommendedActionsDelegated();
-    ensureSeenRangeControl();
-    ensureSeenTypeControl();
-    ensureRecommendedControls();
-    loadWatchlist();
+    if (initialTab === "seen"){
+      ensureSeenRangeControl();
+      ensureSeenTypeControl();
+      loadSentRecommendations().then(applyFilter).catch(console.error);
+    }
+    if (initialTab === "sent" || initialTab === "recommended"){
+      if (initialTab === "recommended") ensureRecommendedControls();
+      openRecommendations();
+    } else {
+      activate(initialTab);
+      loadWatchlist();
+    }
   

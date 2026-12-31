@@ -249,3 +249,25 @@ document.addEventListener('DOMContentLoaded', () => {
   loader('refreshSeerrUsersBtn','seerr_user_id','seerr/users');
   byId('jellyfin_user').onchange=()=>byId('refreshJellyfinViewsBtn').click();
 });
+
+// Do not carry a prefilled credential to a different connection.
+for (const name of ["jellyfin","sonarr","radarr","seerr"]) {
+  const url = document.getElementById(name + "_url");
+  const key = document.getElementById(name + "_api_key");
+  if (!url || !key || !key.defaultValue) continue;
+  const clean = value => value.trim().replace(/\/+$/, "");
+  let cleared = false;
+  url.addEventListener("input", () => {
+    if (clean(url.value) !== clean(url.defaultValue)) {
+      if (key.value === key.defaultValue) {
+        key.value = "";
+        key.placeholder = "Enter the key for the new server";
+        cleared = true;
+      }
+    } else if (cleared && !key.value) {
+      key.value = key.defaultValue;
+      key.placeholder = "";
+      cleared = false;
+    }
+  });
+}

@@ -11,7 +11,6 @@ from urllib.parse import urlparse
 import ipaddress
 import socket
 
-from app.db import get_db
 
 TMDB_SEARCH_URL = "https://api.themoviedb.org/3/search/movie"
 
@@ -23,18 +22,8 @@ _LETTERBOXD_TMDB_SEARCH_CACHE_TTL = 43200  # 12 hours
 
 
 def _app_setting(key: str, default: str = "") -> str:
-    db = get_db()
-    try:
-        row = db.execute(
-            "SELECT value FROM app_settings WHERE key = ?",
-            (str(key),),
-        ).fetchone()
-    except Exception:
-        return default
-
-    if not row:
-        return default
-    return str(row["value"] or default)
+    from app.routes_discover import _discover_settings
+    return str(_discover_settings().get(key) or default)
 
 
 def _is_safe_letterboxd_rss_url(url: str) -> bool:
@@ -284,7 +273,7 @@ def _search_tmdb_movie(title: str, year: str = "", source_label: str = "Letterbo
     return payload
 
 
-def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: str = "Letterboxd") -> List[Dict[str, Any]]:
+def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: str = "Letterboxd", *, unavailable=None) -> List[Dict[str, Any]]:
     try:
         page = int(page or 1)
     except Exception:
@@ -335,6 +324,8 @@ def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: s
             }
         except Exception:
             event("letterboxd request failed", warning=True)
+            if unavailable is not None and "Letterboxd" not in unavailable:
+                unavailable.append("Letterboxd")
 
             if cached and cached.get("text"):
                 try:
@@ -374,6 +365,8 @@ def _get_letterboxd_popular_for_url(rss_url: str, page: int = 1, source_label: s
                 hit = _search_tmdb_movie(title=title, year=year, source_label=source_label)
             except Exception:
                 event("letterboxd request failed", warning=True)
+                if unavailable is not None and "Letterboxd" not in unavailable:
+                    unavailable.append("Letterboxd")
                 hit = None
 
             if hit:
@@ -428,7 +421,7 @@ def get_letterboxd_popular_feed(feed_key: str, page: int = 1) -> List[Dict[str, 
     return []
 
 
-def get_letterboxd_popular_aggregate(page: int = 1) -> List[Dict[str, Any]]:
+def get_letterboxd_popular_aggregate(page: int = 1, *, unavailable=None) -> List[Dict[str, Any]]:
     feeds = _letterboxd_feed_entries()
     if not feeds:
         return []
@@ -441,6 +434,7 @@ def get_letterboxd_popular_aggregate(page: int = 1) -> List[Dict[str, Any]]:
         items = _get_letterboxd_popular_for_url(
             rss_url=feed.get("url", ""),
             page=page,
+            unavailable=unavailable,
             source_label=f"Letterboxd — {label}",
         )
 

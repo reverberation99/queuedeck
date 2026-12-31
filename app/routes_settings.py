@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify, request, render_template, redirect
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db
-from .utils.auth import login_required, current_user
+from .utils.auth import login_required, current_user, is_admin
 from .models_settings import get_user_admin_settings
 
 try:
@@ -220,8 +220,10 @@ def _test_sonarr(sonarr_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/api/v3/system/status",
             headers={"X-Api-Key": api_key.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         data = r.json()
         return _ok_result("sonarr", {"version": data.get("version")})
@@ -242,8 +244,10 @@ def _test_radarr(radarr_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/api/v3/system/status",
             headers={"X-Api-Key": api_key.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         data = r.json()
         return _ok_result("radarr", {"version": data.get("version")})
@@ -264,8 +268,10 @@ def _test_seerr(seerr_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/api/v1/status",
             headers={"X-Api-Key": api_key.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         data = r.json() or {}
         return _ok_result("seerr", {"version": data.get("version")})
@@ -289,8 +295,10 @@ def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
         r = requests.get(
             f"{base}/Users",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
 
         users = r.json()
@@ -308,8 +316,10 @@ def _jellyfin_get_user_id(base: str, api_key: str, username: str) -> str:
         r = requests.get(
             f"{base}/Users",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         users = r.json() or []
         for u in users:
@@ -332,8 +342,10 @@ def _jellyfin_list_users(jellyfin_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/Users",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
 
         users = r.json() or []
@@ -373,8 +385,10 @@ def _jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -> dict
         r = requests.get(
             f"{base}/Users/{user_id}/Views",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
 
         data = r.json() or {}
@@ -706,9 +720,9 @@ def settings_password():
 @bp.post("/settings/test")
 @login_required
 def settings_test():
-    user_id = _current_user_id()
-    payload = request.get_json(silent=True) or {}
-    cfg = _get_effective_settings(user_id, override=payload)
+    if not is_admin():
+        return jsonify(ok=False, error="Admin access required"), 403
+    cfg = get_user_admin_settings(_current_user_id())
 
     results = {
         "jellyfin": _test_jellyfin(
@@ -737,9 +751,9 @@ def settings_test():
 @bp.post("/settings/jellyfin/users")
 @login_required
 def settings_jellyfin_users():
-    user_id = _current_user_id()
-    payload = request.get_json(silent=True) or {}
-    cfg = _get_effective_settings(user_id, override=payload)
+    if not is_admin():
+        return jsonify(ok=False, error="Admin access required"), 403
+    cfg = get_user_admin_settings(_current_user_id())
 
     out = _jellyfin_list_users(
         cfg.get("jellyfin_url", ""),

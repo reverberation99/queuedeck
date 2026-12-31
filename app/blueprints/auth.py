@@ -375,7 +375,7 @@ def login_audit_clear():
 
 
 
-@bp.route("/logout", methods=["GET", "POST"])
+@bp.post("/logout")
 def logout():
     session.clear()
     return redirect(url_for("auth.login"))

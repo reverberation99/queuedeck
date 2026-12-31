@@ -91,18 +91,6 @@ def _runtime_minutes(item: dict) -> int:
     return int(round(seconds / 60))
 
 
-def _day_key(dt):
-    if not dt:
-        return ""
-    return dt.date().isoformat()
-
-
-def _weekday_name(dt):
-    if not dt:
-        return ""
-    return dt.strftime("%A")
-
-
 def _build_heatmap_and_streaks(play_dates):
     dates = sorted({d.date() for d in play_dates if d})
     if not dates:

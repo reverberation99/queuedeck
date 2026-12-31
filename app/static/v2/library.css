@@ -1,0 +1,105 @@
+#libraryPage{max-width:1280px;margin:24px auto 60px;line-height:1.5;overflow-wrap:anywhere}
+#libraryPage header small{color:#75edd9;font-weight:800;font-size:11px;letter-spacing:.15em}
+#libraryPage h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.04em;margin:4px 0}
+#libraryPage header p{color:#b6bcd4;margin:0 0 18px}
+#libraryPage .panel{overflow:visible;background:none;box-shadow:none;border:0;padding:0}
+#libraryPage .panelHead,#libraryPage .panelBody{padding:0;background:none;border:0}
+#libraryPage .watchlistTabsRow{margin:0 0 16px;display:flex;flex-wrap:wrap;justify-content:flex-start;gap:10px}
+#libraryPage .tabs{display:flex;flex-wrap:wrap;gap:6px}
+#libraryPage .tab{border-radius:11px;padding:10px 14px;font-size:14px}
+#libraryPage .toolbar{padding:14px;border-radius:16px;border:1px solid #34364f;background:#171928;gap:14px;flex-wrap:wrap}
+#libraryPage .sortNote{display:none}
+#libraryPage .calendarHeading{display:flex;gap:14px;align-items:center;color:#ebecff;font-size:17px;margin:22px 0 12px}
+#libraryPage .calendarHeading:after{content:"";flex:1;height:2px;background:linear-gradient(90deg,#9167ee,transparent)}
+#libraryPage .row{background:#171927;border:1px solid #303347;box-shadow:none;margin-bottom:9px;align-items:center}
+#libraryPage .row:hover{background:#202139;border-color:#7062ad;transform:none}
+#libraryPage .row.recommended{border-color:#337867}
+#libraryPage .rowPoster{width:62px;height:92px;border-radius:10px}
+#libraryPage .rowTitle{font-size:17px}
+#libraryPage .seenControlBtn,#libraryPage .searchInput{background:#101221;border-radius:11px}
+#libraryPage .toolbarLeft,#libraryPage #recControls{flex-wrap:wrap;min-width:0}
+#libraryPage :focus-visible{outline:2px solid #79efdb;outline-offset:2px}
+#libraryPage .searchWrap{min-width:0;max-width:100%}
+#libraryPage .watchlistHelpPop{max-width:calc(100vw - 50px)}
+@media(max-width:760px){
+#libraryPage .seenRow{display:grid;grid-template-columns:54px minmax(0,1fr);grid-template-areas:"poster main" "actions actions";gap:10px}
+#libraryPage .seenActions{grid-area:actions;min-width:0;width:100%}
+#libraryPage .seenMain{grid-area:main}
+#libraryPage .rowPoster{width:52px;height:78px}
+#libraryPage .feedbackBar{flex-wrap:wrap;justify-content:space-between;width:100%}
+#libraryPage .toolbarLeft,#libraryPage .searchWrap{width:100%;flex:auto}
+#libraryPage .seenControl,#libraryPage .seenRangeField,#libraryPage .seenTypeField{min-width:0;max-width:100%;flex-wrap:wrap}
+#libraryPage .watchlistHelpPop{position:fixed;top:25%;right:20px;left:20px;overflow:auto;max-height:65vh}
+#libraryPage #movieSortSelect{min-width:0!important;max-width:100%!important}
+}
+#libraryPage .calendarHeading{background:transparent;backdrop-filter:none;position:static}
+@media(min-width:1000px){
+#libraryPage .toolbarLeft{flex:1 1 auto;display:flex;flex-direction:row;align-items:center}
+#libraryPage .searchWrap{flex:1 1 220px;max-width:350px}
+}
+#libraryPage a.tab{text-decoration:none}
+#libraryPage [hidden]{display:none!important}
+#libraryPage .scheduleTools,#libraryPage .monthNav,.switchMode{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#libraryPage .scheduleTools{margin-top:8px}
+#libraryPage .scheduleTools :is(button,select),#libraryPage .monthNav button,#scheduleDay button{border:1px solid #3c405c;background:#1b1e31;color:#e2e6fa;border-radius:11px;font:600 14px system-ui;padding:10px 14px;cursor:pointer}
+#libraryPage .scheduleTools [aria-pressed=true]{border-color:#9a89fa;background:#342e57;color:#77edda}
+#libraryPage .monthNav h2{margin:0 auto 0 0;font-size:clamp(17px,2vw,23px)}
+#libraryPage .monthNav button[data-step]{font-size:20px;padding:5px 14px;min-height:40px}
+#libraryPage .monthNav button[data-step="0"]{font-size:13px}
+.monthGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.monthGrid>strong{text-align:center;color:#afb4ce;font-size:13px;padding:7px 0}
+.monthGrid .dayCell{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:5px;padding:6px;border-radius:11px;border:1px solid #292d44;color:#9299b6;background:#141625;min-height:140px;font:14px system-ui;min-width:0}
+.monthGrid button.dayCell{cursor:pointer;background:#1c1e32;color:white}
+.monthGrid button:hover{border-color:#a293ff}
+.dayCell b{display:grid;place-items:center;width:27px;height:27px}
+.dayCell[aria-current]{border-color:#70e8d6}
+.dayCell[aria-current] b{background:#70e8d6;color:#111425;border-radius:50%}
+.release{background:#363057;border-left:3px solid #a387ff;display:flex;align-items:center;gap:5px;padding:4px;border-radius:6px;font-size:12px;min-height:36px}
+.release.movie{background:#193b40;border-color:#65decc}
+.release img{width:19px;height:29px;border-radius:3px;object-fit:cover}
+.release span,.release small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.release small{display:block;color:#ffda91;font-size:10px}
+.moreDays{font-size:12px;color:#c7bcff}
+.dayDots{display:none}
+.keyTV:before,.keyMovie:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#a387ff;margin:0 4px}
+.keyMovie:before{background:#65decc}
+#scheduleDay{width:min(680px,94vw);max-height:85dvh;box-sizing:border-box;padding:20px;color:white;background:#16192a;border:1px solid #474e6e;border-radius:20px;overflow:auto}
+#scheduleDay::backdrop{background:#050710c9}
+#scheduleDay form{text-align:right}
+#scheduleDay h2{font-size:20px;margin:8px 0 18px}
+#scheduleDay .calendarItem{margin:10px 0;flex-wrap:wrap}
+#scheduleDay .calendarMain{min-width:0;overflow-wrap:anywhere}
+@media(max-width:960px){
+.monthGrid{gap:3px}
+.monthGrid .dayCell{min-height:59px;align-items:center;padding:3px 0}
+.dayDots{display:flex}
+.dayDots i:before{margin:0 1px}
+.release,.moreDays{display:none}
+.monthGrid>strong{font-size:11px}
+#libraryPage .scheduleTools{font-size:13px}
+#libraryPage .monthNav{gap:4px}
+#libraryPage .monthNav button[data-step]{padding:5px 10px}
+}
+
+#ratingFilters,.ratingNotice>div:last-child{display:flex;gap:6px;flex-wrap:wrap}
+#ratingFilters{margin:12px 0 18px}
+#ratingFilters button,.ratingNotice button{font:inherit;font-size:14px;font-weight:600;cursor:pointer;border:1px solid #ffffff22;border-radius:10px;padding:9px 13px;color:#d9ddee;background:#202437}
+#ratingFilters button[aria-pressed=true],.ratingNotice button:first-child{background:#423574;border-color:#a995ff;color:#81f5e5}
+#ratingFilters button:hover,.ratingNotice button:hover{border-color:#80e9dd}
+.toastHost .ratingNotice{pointer-events:auto;background:#191c30;border-color:#8274cc;overflow-wrap:anywhere;line-height:1.5;width:min(355px,calc(100vw - 36px));box-sizing:border-box}
+.ratingNotice strong{color:#ffcc73;margin-right:6px}
+.ratingNotice>div:last-child{margin-top:10px}
+.ratingNotice button:last-child{margin-left:auto}
+#shareTitle{color:#f7f7ff;background:#151828;border:1px solid #ffffff32;border-radius:18px;width:min(440px,92vw);padding:20px;box-sizing:border-box;overflow-wrap:anywhere}
+#shareTitle h3{margin:0 0 16px}
+#shareTitle::backdrop{background:#030410b8}
+#shareTitle .directRecPanel{min-width:0;grid-template-columns:minmax(0,1fr);margin:0;padding:0;border:0;background:none}
+#shareTitle select,#shareTitle textarea{min-width:0;box-sizing:border-box;background:#0c1020;color:white}
+#shareTitle option{background:#151828}
+@media(max-width:540px){
+ #ratingFilters button,.ratingNotice button{padding:9px 8px;font-size:13px}
+ #watchlistSeen{padding-bottom:140px}
+}
+.communityExtra.synopsis summary{width:fit-content;cursor:pointer;color:#94e6dc;font-size:14px;font-weight:600}
+.communityExtra.synopsis div{margin-top:8px;line-height:1.55;font-size:14px;color:#d2d6e5;overflow-wrap:anywhere}
+.toast.feedbackFailure{border-color:#f49d86;color:#ffe2d9;max-width:min(360px,calc(100vw - 36px));box-sizing:border-box}

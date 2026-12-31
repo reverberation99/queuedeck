@@ -1,5 +1,8 @@
 from app.diagnostics import event, public_error
 import time
+import hashlib
+import json
+from copy import deepcopy
 import threading
 import requests
 
@@ -58,7 +61,7 @@ from .discover.providers.jikan import (
     fetch_jikan_anime_rising,
 )
 
-from .utils.auth import login_required, current_user
+from .utils.auth import login_required, current_user, is_admin
 from .clients.jellyfin import find_in_library_batch
 from .clients.sonarr import find_requested_series_batch
 from .clients.radarr import find_requested_movies_batch
@@ -98,30 +101,6 @@ def _discover_eta_bucket(progress: int, total: int) -> str:
     if remaining >= 1:
         return "Less than 2 minutes remaining"
     return "Finalizing"
-
-
-def _discover_collect_unresolved_anime_titles(items):
-    out = []
-    seen = set()
-
-    for item in (items or []):
-        title = str(item.get("title") or "").strip()
-        tmdb_id = str(item.get("tmdb_id") or "").strip()
-        media_type = str(item.get("media_type") or "").strip().lower()
-
-        if not title or tmdb_id or media_type not in ("tv", "movie"):
-            continue
-
-        norm = " ".join(title.lower().split())
-        if norm in seen:
-            continue
-
-        seen.add(norm)
-        out.append(title)
-
-    return out
-
-
 
 
 def _ensure_user_discover_flags_table():
@@ -205,9 +184,15 @@ def _set_user_hide_nsfw_anime_flag(user_id, enabled: bool):
 
 
 def _current_user_hide_nsfw_anime() -> bool:
+    if not hasattr(g, "qd_hide_adult_anime"):
+        g.qd_hide_adult_anime = _read_anime_preference()
+    return g.qd_hide_adult_anime
+
+
+def _read_anime_preference() -> bool:
     me = current_user() or {}
 
-    user_id = me.get("id")
+    user_id = me.get("user_id") or me.get("id")
     if user_id:
         enabled = _get_user_hide_nsfw_anime_flag(user_id)
         event("discover-nsfw-user")
@@ -321,8 +306,7 @@ _DISCOVER_ANIME_ENRICHED_ITEM_CACHE_TTL_SEC = 43200  # 12 hours
 _DISCOVER_CACHE: dict[tuple, dict] = {}
 def _discover_cache_ttl_sec() -> int:
     try:
-        from app.routes_settings import _app_settings
-        appcfg = _app_settings()
+        appcfg = _discover_settings()
         minutes = int(str(appcfg.get("discover_cache_ttl_minutes", "30") or "30").strip())
     except Exception:
         minutes = 30
@@ -335,7 +319,8 @@ def _discover_cache_ttl_sec() -> int:
     return minutes * 60
 
 
-_DISCOVER_SOURCE_CACHE: dict[tuple[str, str, int, str, str, str], dict] = {}
+_DISCOVER_SOURCE_CACHE: dict[tuple, dict] = {}
+_SOURCE_LIMIT = 256
 _DISCOVER_SOURCE_CACHE_TTL = 3600
 
 _DISCOVER_BUILD_LOCK = threading.Lock()
@@ -345,6 +330,7 @@ _DISCOVER_BUILD_EVENTS: dict[tuple[str, str, str, str, str, str, int, str], thre
 def _discover_build_key(source: str, media: str, page: int, genre: str = "all", provider: str = "all", year_from: str = "", year_to: str = "", hide_owned_requested: bool = False):
     return (
         str(source),
+        _current_user_hide_nsfw_anime() if source.startswith(("anime_", "anilist_", "jikan_")) else None,
         str(media),
         str(genre),
         str(provider),
@@ -369,7 +355,7 @@ def _source_cache_clear():
 
 
 def _source_cache_get(source: str, media: str, page: int, genre: str = "all", provider: str = "all", year_key: str = ""):
-    key = (str(source), str(media), int(page), str(genre), str(provider), str(year_key))
+    key = (_discover_settings_signature(), str(source), str(media), int(page), str(genre), str(provider), str(year_key))
     row = _DISCOVER_SOURCE_CACHE.get(key)
     if not row:
         return None
@@ -379,42 +365,36 @@ def _source_cache_get(source: str, media: str, page: int, genre: str = "all", pr
         _DISCOVER_SOURCE_CACHE.pop(key, None)
         return None
 
-    return row.get("payload")
+    return deepcopy(row["payload"])
 
 
 def _source_cache_set(source: str, media: str, page: int, genre: str = "all", provider: str = "all", year_key: str = "", payload: dict | None = None):
-    key = (str(source), str(media), int(page), str(genre), str(provider), str(year_key))
+    key = (_discover_settings_signature(), str(source), str(media), int(page), str(genre), str(provider), str(year_key))
+    if payload is None:
+        return
+    if key not in _DISCOVER_SOURCE_CACHE and len(_DISCOVER_SOURCE_CACHE) >= _SOURCE_LIMIT:
+        _DISCOVER_SOURCE_CACHE.pop(next(iter(_DISCOVER_SOURCE_CACHE), None), None)
     _DISCOVER_SOURCE_CACHE[key] = {
         "ts": time.time(),
-        "payload": payload or {},
+        "payload": deepcopy(payload),
     }
 
 
-def _discover_settings_signature() -> tuple:
-    if hasattr(g, "qd_signature"):
-        return g.qd_signature
-    settings = dict(get_db().execute(
-        "SELECT key, value FROM app_settings WHERE key LIKE 'discover_%' "
-        "OR key IN ('tmdb_bearer_token','tmdb_api_key','trakt_client_id')"
-    ))
-    def setting(key, default):
-        return str(settings.get(key) or default)
-    parts = [
-        setting("discover_weight_tmdb", "1.0"),
-        setting("discover_weight_trakt", "1.0"),
-        setting("discover_weight_anilist", "0.92"),
-        setting("discover_bonus_2", "0.08"),
-        setting("discover_bonus_3", "0.18"),
-        setting("discover_bonus_4", "0.28"),
-        setting("discover_bonus_5", "0.34"),
-        setting("discover_bonus_6", "0.40"),
-        setting("discover_hot_threshold", "0.82"),
-        setting("discover_enrich_scale", "100"),
-        setting("tmdb_bearer_token", "")[:8],
-        setting("tmdb_api_key", "")[:8],
-        setting("trakt_client_id", "")[:8],
-    ]
-    g.qd_signature = tuple(parts)
+def _discover_settings():
+    # Read one consistent snapshot for provider selection, scoring and caching.
+    if not hasattr(g, "qd_discover_settings"):
+        g.qd_discover_settings = dict(get_db().execute(
+            "SELECT key, value FROM app_settings WHERE key GLOB 'discover_*' "
+            "OR key IN ('tmdb_bearer_token','tmdb_api_key','trakt_client_id',"
+            "'letterboxd_rss_url','letterboxd_rss_urls')"
+        ))
+    return g.qd_discover_settings
+
+
+def _discover_settings_signature():
+    if not hasattr(g, "qd_signature"):
+        snapshot = json.dumps(_discover_settings(), sort_keys=True).encode()
+        g.qd_signature = hashlib.sha256(snapshot).digest()
     return g.qd_signature
 
 
@@ -527,18 +507,7 @@ def _background_warm_discover_page(app, source: str, media: str, page: int, genr
 
 
 def _app_setting(key: str, default: str = "") -> str:
-    db = get_db()
-    try:
-        row = db.execute(
-            "SELECT value FROM app_settings WHERE key = ?",
-            (str(key),),
-        ).fetchone()
-    except Exception:
-        return default
-
-    if not row:
-        return default
-    return str(row["value"] or default)
+    return str(_discover_settings().get(key) or default)
 
 
 def _tmdb_auth_headers() -> dict:
@@ -565,6 +534,10 @@ def _tmdb_is_configured() -> bool:
 
 def _trakt_is_configured() -> bool:
     return bool((_app_setting("trakt_client_id") or "").strip())
+
+
+def _letterboxd_configured():
+    return any(_app_setting(k).strip() for k in ("letterboxd_rss_url", "letterboxd_rss_urls"))
 
 
 def _app_float(key: str, default: float) -> float:
@@ -1312,7 +1285,7 @@ def _enrich_anilist_items_with_tmdb(items):
 @bp.get("/discover")
 @login_required
 def discover_page():
-    return render_template("discover.html", me=(current_user() or {}))
+    return render_template("discover.html", me=(current_user() or {}), trakt_configured=_trakt_is_configured())
 
 
 @bp.get("/api/discover/for-you-profile")
@@ -1328,6 +1301,8 @@ def api_discover_for_you_profile():
 @bp.post("/api/discover/clear-cache")
 @login_required
 def api_discover_clear_cache():
+    if not is_admin():
+        return jsonify(ok=False, error="Admin access required"), 403
     try:
         _DISCOVER_CACHE.clear()
         _DISCOVER_SOURCE_CACHE.clear()
@@ -1464,20 +1439,13 @@ def api_discover_warm():
         # -------------------------
         # Aggregate prewarm
         # -------------------------
+        aggregate_seed = []
         try:
             _DISCOVER_WARM_STATE["phase"] = "tmdb"
             _DISCOVER_WARM_STATE["message"] = "Preparing core sources (TMDb)..."
             _DISCOVER_WARM_STATE["progress"] = 1
             _DISCOVER_WARM_STATE["percent"] = 10
             _DISCOVER_WARM_STATE["eta_bucket"] = _discover_eta_bucket(1, 7)
-            _get_tmdb_trending_cached(media="all", page=1)
-            warmed.append("aggregate:tmdb_trending")
-        except Exception as e:
-            errors.append(f"aggregate:tmdb_trending:{public_error(e)[:180]}")
-
-        aggregate_seed = []
-
-        try:
             tmdb_items = _get_tmdb_trending_cached(media="all", page=1) or []
             aggregate_seed.extend(tmdb_items)
             warmed.append(f"aggregate:tmdb_trending:{len(tmdb_items)}")
@@ -1485,12 +1453,12 @@ def api_discover_warm():
             errors.append(f"aggregate:tmdb_trending:{public_error(e)[:180]}")
 
         try:
-            _DISCOVER_WARM_STATE["phase"] = "trakt"
-            _DISCOVER_WARM_STATE["message"] = "Preparing core sources (Trakt)..."
-            _DISCOVER_WARM_STATE["progress"] = 2
-            _DISCOVER_WARM_STATE["percent"] = 22
-            _DISCOVER_WARM_STATE["eta_bucket"] = _discover_eta_bucket(2, 7)
             if _trakt_is_configured():
+                _DISCOVER_WARM_STATE["phase"] = "trakt"
+                _DISCOVER_WARM_STATE["message"] = "Preparing core sources (Trakt)..."
+                _DISCOVER_WARM_STATE["progress"] = 2
+                _DISCOVER_WARM_STATE["percent"] = 22
+                _DISCOVER_WARM_STATE["eta_bucket"] = _discover_eta_bucket(2, 7)
                 trakt_items = _get_trakt_trending_cached(media="all", page=1) or []
                 aggregate_seed.extend(trakt_items)
                 warmed.append(f"aggregate:trakt_trending:{len(trakt_items)}")
@@ -1498,14 +1466,15 @@ def api_discover_warm():
             errors.append(f"aggregate:trakt_trending:{public_error(e)[:180]}")
 
         try:
-            _DISCOVER_WARM_STATE["phase"] = "letterboxd"
-            _DISCOVER_WARM_STATE["message"] = "Preparing core sources (Letterboxd aggregate)..."
-            _DISCOVER_WARM_STATE["progress"] = 3
-            _DISCOVER_WARM_STATE["percent"] = 34
-            _DISCOVER_WARM_STATE["eta_bucket"] = _discover_eta_bucket(3, 7)
-            lb_items = get_letterboxd_popular_aggregate(page=1) or []
-            aggregate_seed.extend(lb_items)
-            warmed.append(f"aggregate:letterboxd_aggregate:{len(lb_items)}")
+            if _letterboxd_configured():
+                _DISCOVER_WARM_STATE["phase"] = "letterboxd"
+                _DISCOVER_WARM_STATE["message"] = "Preparing core sources (Letterboxd aggregate)..."
+                _DISCOVER_WARM_STATE["progress"] = 3
+                _DISCOVER_WARM_STATE["percent"] = 34
+                _DISCOVER_WARM_STATE["eta_bucket"] = _discover_eta_bucket(3, 7)
+                lb_items = get_letterboxd_popular_aggregate(page=1) or []
+                aggregate_seed.extend(lb_items)
+                warmed.append(f"aggregate:letterboxd_aggregate:{len(lb_items)}")
         except Exception as e:
             errors.append(f"aggregate:letterboxd_aggregate:{public_error(e)[:180]}")
 
@@ -1993,9 +1962,10 @@ def _items_response(extra_page=None):
         page = 1
 
     allowed_sources = {"aggregate", "tmdb_trending", "tmdb_popular", "trakt_trending", "trakt_popular", "letterboxd", "letterboxd_aggregate", "tvmaze_airing", "anime_aggregate", "anilist_trending", "anilist_popular", "anilist_genre", "jikan_anime_hot", "jikan_anime_rising"}
-    feed_sources = {f"letterboxd_{x.get('key')}" for x in (get_letterboxd_feed_sources() or [])}
-    if source not in allowed_sources and source not in feed_sources:
-        return jsonify(ok=False, error="unsupported_source"), 400
+    if source not in allowed_sources:
+        feeds = {f"letterboxd_{x.get('key')}" for x in (get_letterboxd_feed_sources() or [])}
+        if source not in feeds:
+            return jsonify(ok=False, error="unsupported_source"), 400
 
     if media not in ("all", "movie", "tv", "anime"):
         return jsonify(ok=False, error="unsupported_media"), 400
@@ -2149,14 +2119,15 @@ def _items_response(extra_page=None):
                     )
                 )
 
-        if source == "aggregate" and _trakt_is_configured():
-            trakt_items = _timed(
-                f"trakt_trending media={media} page={page}",
-                lambda: _get_trakt_trending_cached(
-                    media=media,
-                    page=page,
-                )
-            )
+        unavailable = []
+        if source == "aggregate":
+            trakt_items = []
+            if _trakt_is_configured():
+                try:
+                    trakt_items = _get_trakt_trending_cached(media=media, page=page) or []
+                except (requests.RequestException, ValueError, TimeoutError):
+                    unavailable.append("Trakt")
+                    event("discover-trakt unavailable", warning=True)
 
             by_key = {
                 (str(x.get("media_type") or ""), int(x.get("tmdb_id") or 0)): x
@@ -2199,15 +2170,19 @@ def _items_response(extra_page=None):
                         items.append(merged)
                     else:
                         items.append(tr)
+                    if key[1]:
+                        by_key[key] = items[-1]
 
             event("discover-enrich-loop")
 
-            letterboxd_items = []
-            if media in ("all", "movie"):
-                letterboxd_items = _timed(
-                    f"letterboxd_aggregate media=movie page={page}",
-                    lambda: get_letterboxd_popular_aggregate(page=page)
-                )
+            if media in ("all", "movie") and _letterboxd_configured():
+                try:
+                    letterboxd_items = get_letterboxd_popular_aggregate(page=page, unavailable=unavailable) or []
+                except (requests.RequestException, ValueError, TimeoutError):
+                    if "Letterboxd" not in unavailable:
+                        unavailable.append("Letterboxd")
+                    event("discover-letterboxd unavailable", warning=True)
+                    letterboxd_items = []
 
                 for lb in letterboxd_items:
                     key = (str(lb.get("media_type") or ""), int(lb.get("tmdb_id") or 0))
@@ -2216,45 +2191,13 @@ def _items_response(extra_page=None):
                         merged_scores = dict(existing.get("provider_scores") or {})
                         merged_scores.update(lb.get("provider_scores") or {})
                         existing["provider_scores"] = merged_scores
-                        existing["source"] = "TMDb + Trakt + Letterboxd"
+                        existing["source"] = (existing.get("source") or "TMDb") + " + Letterboxd"
                     else:
                         items.append(lb)
                         if key[1]:
                             by_key[key] = lb
 
                 event("discover-enrich-loop")
-
-            # Performance pass:
-            # skip trakt_popular inside aggregate mode to reduce first-load latency.
-            # Users can still access Trakt Popular from its dedicated source.
-
-            if media == "tv" and int(page) == 1:
-                # Performance pass: skip tvmaze_airing inside aggregate mode
-                tvmaze_items = []
-
-                def _mk_title_year_key(x):
-                    title = str(x.get("title") or "").strip().lower()
-                    year = str(x.get("year") or "").strip()[:4]
-                    title_norm = "".join(ch if ch.isalnum() else " " for ch in title)
-                    title_norm = " ".join(title_norm.split())
-                    return f"{title_norm}::{year}"
-
-                by_match = {
-                    _mk_title_year_key(x): x
-                    for x in items
-                    if str(x.get("media_type") or "") == "tv"
-                }
-
-                for tvm in tvmaze_items:
-                    mkey = str(tvm.get("_match_key") or "")
-                    if mkey and mkey in by_match:
-                        existing = by_match[mkey]
-                        merged_scores = dict(existing.get("provider_scores") or {})
-                        merged_scores.update(tvm.get("provider_scores") or {})
-                        existing["provider_scores"] = merged_scores
-                        existing["source"] = "TMDb + Trakt + TVMaze"
-                    else:
-                        items.append(tvm)
 
         elif source == "tmdb_popular":
             items = _timed(
@@ -2842,7 +2785,10 @@ def _items_response(extra_page=None):
         if single_page:
             payload["source_exhausted"] = not source_had_rows
         event("discover-timing")
-        _cache_set(source, media, page, genre, provider, year_from, year_to, hide_owned_requested=hide_owned_requested, payload=payload)
+        if unavailable:
+            payload["unavailable"] = unavailable
+        else:
+            _cache_set(source, media, page, genre, provider, year_from, year_to, hide_owned_requested=hide_owned_requested, payload=payload)
 
         try:
             current_page = int(page or 1)

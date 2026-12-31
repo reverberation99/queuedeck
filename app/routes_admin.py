@@ -27,8 +27,10 @@ def _admin_jellyfin_list_users(jellyfin_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/Users",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
 
         users = r.json() or []
@@ -65,8 +67,10 @@ def _admin_jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -
         r = requests.get(
             f"{base}/Users",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         users = r.json() or []
 
@@ -83,8 +87,10 @@ def _admin_jellyfin_list_views(jellyfin_url: str, api_key: str, username: str) -
         r = requests.get(
             f"{base}/Users/{user_id}/Views",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
 
         raw = r.json() or {}
@@ -130,8 +136,10 @@ def _admin_seerr_list_users(seerr_url: str, api_key: str) -> dict:
             f"{base}/api/v1/user",
             headers=headers,
             params={"take": 100, "skip": 0},
-            timeout=15,
+            timeout=15, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         data = r.json()
 
@@ -150,8 +158,10 @@ def _admin_seerr_list_users(seerr_url: str, api_key: str) -> dict:
             r2 = requests.get(
                 f"{base}/api/v1/user",
                 headers=headers,
-                timeout=15,
+                timeout=15, allow_redirects=False,
             )
+            if 300 <= r2.status_code < 400:
+                raise ValueError("Use the final service URL")
             r2.raise_for_status()
             data2 = r2.json()
 
@@ -226,8 +236,10 @@ def _test_sonarr(sonarr_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/api/v3/system/status",
             headers={"X-Api-Key": api_key.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         data = r.json() or {}
         return _ok_result("sonarr", {"version": data.get("version")})
@@ -247,8 +259,10 @@ def _test_radarr(radarr_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/api/v3/system/status",
             headers={"X-Api-Key": api_key.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         data = r.json() or {}
         return _ok_result("radarr", {"version": data.get("version")})
@@ -268,8 +282,10 @@ def _test_seerr(seerr_url: str, api_key: str) -> dict:
         r = requests.get(
             f"{base}/api/v1/status",
             headers={"X-Api-Key": api_key.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
         data = r.json() or {}
         return _ok_result("seerr", {"version": data.get("version")})
@@ -291,8 +307,10 @@ def _test_jellyfin(jellyfin_url: str, api_key: str, username: str) -> dict:
         r = requests.get(
             f"{base}/Users",
             headers={"Authorization": f'MediaBrowser Client="QueueDeck", Device="Server", DeviceId="queuedeck", Version="1.0", Token="{api_key}"'.strip()},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
+        if 300 <= r.status_code < 400:
+            raise ValueError("Use the final service URL")
         r.raise_for_status()
 
         users = r.json() or []
@@ -348,7 +366,11 @@ def admin_user_connections_jellyfin_users(user_id: int):
     saved = get_user_admin_settings(user_id)
 
     jellyfin_url = (payload.get("jellyfin_url") or saved.get("jellyfin_url") or "").strip()
-    jellyfin_api_key = (payload.get("jellyfin_api_key") or saved.get("jellyfin_api_key") or "").strip()
+    jellyfin_api_key = (payload.get("jellyfin_api_key") or "").strip()
+    if not jellyfin_api_key and jellyfin_url.rstrip("/") == (saved.get("jellyfin_url") or "").strip().rstrip("/"):
+        jellyfin_api_key = (saved.get("jellyfin_api_key") or "").strip()
+    if not jellyfin_api_key:
+        return jsonify(ok=False, error="Enter the API key for this server."), 400
 
     out = _admin_jellyfin_list_users(jellyfin_url, jellyfin_api_key)
     return jsonify(out), (200 if out.get("ok") else 400)
@@ -371,7 +393,11 @@ def admin_user_connections_jellyfin_views(user_id: int):
     saved = get_user_admin_settings(user_id)
 
     jellyfin_url = (payload.get("jellyfin_url") or saved.get("jellyfin_url") or "").strip()
-    jellyfin_api_key = (payload.get("jellyfin_api_key") or saved.get("jellyfin_api_key") or "").strip()
+    jellyfin_api_key = (payload.get("jellyfin_api_key") or "").strip()
+    if not jellyfin_api_key and jellyfin_url.rstrip("/") == (saved.get("jellyfin_url") or "").strip().rstrip("/"):
+        jellyfin_api_key = (saved.get("jellyfin_api_key") or "").strip()
+    if not jellyfin_api_key:
+        return jsonify(ok=False, error="Enter the API key for this server."), 400
     jellyfin_user = (payload.get("jellyfin_user") or saved.get("jellyfin_user") or "").strip()
 
     out = _admin_jellyfin_list_views(jellyfin_url, jellyfin_api_key, jellyfin_user)
@@ -395,7 +421,11 @@ def admin_user_connections_seerr_users(user_id: int):
     saved = get_user_admin_settings(user_id)
 
     seerr_url = (payload.get("seerr_url") or saved.get("seerr_url") or "").strip()
-    seerr_api_key = (payload.get("seerr_api_key") or saved.get("seerr_api_key") or "").strip()
+    seerr_api_key = (payload.get("seerr_api_key") or "").strip()
+    if not seerr_api_key and seerr_url.rstrip("/") == (saved.get("seerr_url") or "").strip().rstrip("/"):
+        seerr_api_key = (saved.get("seerr_api_key") or "").strip()
+    if not seerr_api_key:
+        return jsonify(ok=False, error="Enter the API key for this server."), 400
 
     out = _admin_seerr_list_users(seerr_url, seerr_api_key)
     return jsonify(out), (200 if out.get("ok") else 400)

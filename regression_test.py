@@ -17,6 +17,8 @@ with tempfile.TemporaryDirectory() as folder:
         for name in ('first', 'second'):
             _create_user(name, 'temporary-only', name == 'first')
     a, b = app.test_client(), app.test_client()
+    for browser in (a, b):
+        browser.environ_base["HTTP_ORIGIN"]="http://localhost"
     for uid, client in enumerate((a, b), 1):
         assert client.post('/login', data=dict(username=('first','second')[uid-1],
                                               password='temporary-only')).status_code == 302
@@ -116,12 +118,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert a.get('/healthz').status_code == 503
     print('Passed Discover variants, user isolation, SQL count, warm alias, usage and readiness')
 
+    import unittest
+    expected_logs = unittest.TestCase().assertLogs
     import contextlib
     import io
     import requests
     from app.clients import radarr
     buffer = io.StringIO()
-    with contextlib.redirect_stdout(buffer), patch.object(radarr, '_tmdb_params', return_value={'api_key':'test-marker'}), patch('requests.get') as get:
+    with expected_logs("queuedeck", level="WARNING") as tmdb_logs, contextlib.redirect_stdout(buffer), patch.object(radarr, '_tmdb_params', return_value={'api_key':'test-marker'}), patch('requests.get') as get:
         upstream = requests.Response()
         upstream.status_code = 404
         upstream.url = 'https://example.invalid/?api_key=test-marker'
@@ -138,7 +142,8 @@ with tempfile.TemporaryDirectory() as folder:
         upstream._content = b'fixture'
         upstream.headers['Content-Type'] = 'image/jpeg'
         assert a.get('/img/tmdb/example.jpg').data == b'fixture'
-    assert 'test-marker' not in buffer.getvalue()
+    assert 'test-marker' not in buffer.getvalue() + str(tmdb_logs.output)
+    assert any('watchlist-tmdb request failed' in line for line in tmdb_logs.output)
     print('Passed TMDb log redaction, cached 404, poster timeout and recovery')
 
     import logging
@@ -191,6 +196,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert rw.season(c, date(2026,12,15)) == rw.season(c, date(2027,1,31)) == 2026
     assert not rw.season(c, date(2027,2,1))
     admin, guest = app.test_client(), app.test_client()
+    for browser in (admin, guest):
+        browser.environ_base["HTTP_ORIGIN"]="http://localhost"
     for client, name in [(admin,'first'),(guest,'second')]:
         assert client.post('/login', data=dict(username=name,password='temporary-only')).status_code == 302
     assert guest.get('/rewind').status_code == 404
@@ -635,3 +642,156 @@ with tempfile.TemporaryDirectory() as folder:
         provider.return_value=hidden_reply(dict(id=287,title='Saved show'))
         assert availability22('287')['availability']=='present'
     print('Passed hidden library removal, saved names, outage protection and restored items')
+
+    # Hold a real SQLite write lock on a second connection.
+    import sqlite3
+    from app import routes_watchlist as watch5
+    payload5 = dict(media_kind='movie', media_key='tmdb:321', title='Fixture', rating=3)
+    def rate5(value):
+        return a.post('/api/watchlist/feedback', json=dict(payload5, rating=value))
+    assert rate5(3).json['feedback']['rating'] == 3
+    blocker5 = sqlite3.connect(os.environ['DB_PATH'])
+    try:
+        blocker5.execute('BEGIN IMMEDIATE')
+        failed5 = rate5(5)
+        assert failed5.status_code == 503 and failed5.json == dict(ok=False,error='feedback_busy')
+        assert blocker5.execute("SELECT rating FROM user_media_feedback WHERE media_key='tmdb:321' AND user_id=1").fetchone()[0] == 3
+    finally:
+        blocker5.close()
+    assert rate5(5).json['feedback']['rating'] == 5
+    assert rate5(None).json['feedback']['rating'] is None
+    print('Passed locked rating write, preservation of prior rating, recovery and undo')
+
+    episodes5 = [dict(Type='Episode',SeriesId=sid,SeriesName=sid,DatePlayed=day)
+                 for sid,day in [('old','2024-01-01'),('new','2025-02-01'),('new','2025-01-01')]]
+    with patch.object(watch5,'_user_setting',return_value='fixture'), \
+         patch.object(watch5,'_get_user_id',return_value='viewer'), \
+         patch.object(watch5,'_fetch_recently_played',return_value=episodes5), \
+         patch.object(watch5,'_seen_display_cap',return_value=1), \
+         patch.object(watch5,'_jellyfin_series_tmdb_id',return_value='17') as lookup5:
+        def seen5():
+            return a.get('/api/watchlist?view=seen&seen_range=all').json['seen']['series']
+        rows5 = seen5()
+        assert len(rows5)==1 and rows5[0]['media_key']=='tmdb:17' and rows5[0]['episode_count']==2
+        lookup5.assert_called_once_with('new')
+        lookup5.reset_mock()
+        lookup5.return_value=''
+        assert seen5()[0]['media_key']=='jellyfin_series:new'
+        lookup5.assert_called_once_with('new')
+    print('Passed Watched grouping, limit before lookup, one lookup per displayed series and Jellyfin fallback')
+
+    # Discover stores independent copies of provider rows. An empty list is
+    # a valid cached page, not a dictionary or a cache miss.
+    def discover_setting5(key, value):
+        with app.app_context():
+            db = get_db()
+            db.execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES (?,?)", (key,value))
+            db.commit()
+    discover_setting5("trakt_client_id", "samehead-old")
+    with app.test_request_context('/api/discover/items'):
+        statements5 = []
+        get_db().set_trace_callback(statements5.append)
+        assert discover._trakt_is_configured()
+        source5 = ('tmdb_trending','movie',7)
+        seed5 = [dict(provider_scores={'tmdb':1})]
+        discover._source_cache_set(*source5,payload=seed5)
+        seed5[0]['provider_scores']['trakt']=1
+        discover._source_cache_get(*source5)[0]['provider_scores'].clear()
+        assert discover._source_cache_get(*source5)==[dict(provider_scores={'tmdb':1})]
+        discover._source_cache_set('anilist_popular','tv',7,payload=[])
+        assert discover._source_cache_get('anilist_popular','tv',7)==[]
+        discover._cache_set(*source5,payload={'marker':1})
+        assert discover._cache_get(*source5)=={'marker':1}
+        assert len(statements5)==1
+    discover_setting5('trakt_client_id','samehead-new')
+    with app.test_request_context('/api/discover/items'):
+        assert discover._cache_get(*source5) is None and discover._source_cache_get(*source5) is None
+    print('Passed Discover credential rotation, single settings query, empty pages and independent provider rows')
+
+    discover_setting5('letterboxd_rss_urls','Example | https://letterboxd.com/example/rss/')
+    discover_setting5('trakt_client_id','')
+    url5='/api/discover/items?source=aggregate&single_page=1&media=movie'
+    def film5(label):
+        return dict(media_type='movie',tmdb_id=22,title='Film',poster_url='/fixture',source=label,provider_scores={label:1})
+    with patch.multiple(discover, _tmdb_is_configured=lambda:True,
+            _get_tmdb_trending_cached=lambda **kw:[film5('TMDb')],
+            normalize_and_score_items=lambda rows,**kw:rows,
+            _should_background_warm_next_page=lambda *args,**kw:False,
+            find_in_library_batch=lambda rows:{},find_requested_series_batch=lambda rows:{},
+            find_requested_movies_batch=lambda rows:{}), \
+         patch.object(discover,'_get_trakt_trending_cached') as trakt5, \
+         patch.object(discover,'get_letterboxd_popular_aggregate', side_effect=lambda **kw:[film5('Letterboxd')]) as lb5:
+        assert b'value="trakt_trending"' not in a.get('/discover').data
+        page5=a.get(url5).json
+        assert page5['ok'] and len(page5['items'])==1 and 'Letterboxd' in page5['items'][0]['source'],page5
+        assert 'Trakt' not in page5['items'][0]['source']
+        trakt5.assert_not_called()
+        lb5.assert_called_once()
+        discover_setting5('trakt_client_id','test-configured')
+        assert b'value="trakt_trending"' in a.get('/discover').data
+        trakt5.side_effect=TimeoutError()
+        with expected_logs("queuedeck", level="WARNING") as events5:
+            page5=a.get(url5).json
+        assert any('discover-trakt unavailable' in line for line in events5.output)
+        assert page5['ok'] and page5['items'] and page5['unavailable']==['Trakt'],page5
+        trakt5.side_effect=None
+        trakt5.return_value=[film5('Trakt')]
+        page5=a.get(url5).json
+        assert 'unavailable' not in page5 and len(page5['items'])==1 and 'Trakt' in page5['items'][0]['source'],page5
+        assert trakt5.call_count==2
+    print('Passed Discover Letterboxd without Trakt, source visibility, optional outage and recovery')
+
+    from app.clients import letterboxd as feeds5
+    with app.test_request_context('/api/discover/items'):
+        down5 = []
+        with patch.object(feeds5,'_is_safe_letterboxd_rss_url',return_value=True), \
+             patch.object(feeds5.requests,'get',side_effect=TimeoutError()):
+            with expected_logs("queuedeck", level="WARNING") as events5:
+                assert feeds5.get_letterboxd_popular_aggregate(unavailable=down5)==[]
+            assert any('letterboxd request failed' in line for line in events5.output)
+            assert down5==['Letterboxd']
+    with patch.object(discover,'_SOURCE_LIMIT',2),patch.dict(discover._DISCOVER_SOURCE_CACHE,{},clear=True):
+        with app.test_request_context('/api/discover/items'):
+            for n5 in range(3):
+                discover._source_cache_set('tmdb_trending','movie',n5,payload=[n5])
+            assert len(discover._DISCOVER_SOURCE_CACHE)==2
+            assert discover._source_cache_get('tmdb_trending','movie',0) is None
+    print('Passed Letterboxd outage reporting and bounded Discover source cache')
+
+    from app.db import ensure_schema
+    legacy5 = sqlite3.connect(':memory:')
+    try:
+        legacy5.execute("""CREATE TABLE user_direct_recommendations(
+            id INTEGER PRIMARY KEY, from_user_id INTEGER, to_user_id INTEGER,
+            media_kind TEXT, media_key TEXT, source TEXT, title TEXT, poster_url TEXT,
+            note TEXT, created_at TEXT, updated_at TEXT,
+            UNIQUE(from_user_id,to_user_id,media_kind,media_key))""")
+        legacy5.execute("""INSERT INTO user_direct_recommendations
+            (id,from_user_id,to_user_id,media_kind,media_key,title,note)
+            VALUES (1,1,2,'movie','tmdb:5','Example','Keep me')""")
+        legacy5.commit()
+        ensure_schema(legacy5)
+        assert legacy5.execute("SELECT title,note,seen FROM user_direct_recommendations").fetchall()==[('Example','Keep me',0)]
+        legacy5.execute('UPDATE user_direct_recommendations SET seen=1')
+        legacy5.commit()
+        ensure_schema(legacy5)
+        assert legacy5.execute("SELECT seen FROM user_direct_recommendations").fetchall()==[(1,)]
+        assert legacy5.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+    finally:
+        legacy5.close()
+    print('Passed legacy recommendation upgrade, preserved notes and read status across repeated startup')
+
+    with patch.multiple(watch5, _cfg=lambda key,*args:'fixture' if key.startswith('sonarr') else '',
+                        _has_user_connection=lambda *args:True, _user_setting=lambda *args:'fixture',
+                        _safe_sonarr_calendar=lambda *args:events22, _get_user_id=lambda *args:'viewer',
+                        _seerr_watchlist_payload=lambda: {}), \
+         patch.object(watch5,'_fetch_recent_tv_titles',return_value=set()) as titles5, \
+         patch.object(watch5,'_fetch_recently_played',return_value=[dict(Type='Movie',Id='one',Name='Example')]) as plays5:
+        queue5 = a.get('/api/watchlist?view=queue').json
+        assert queue5['ok'] and len(queue5['calendar'])==3 and not queue5['seen']['movies']
+        plays5.assert_not_called()
+        titles5.assert_not_called()
+        combined5 = a.get('/api/watchlist').json
+        assert combined5['calendar']==queue5['calendar'] and combined5['seen']['movies'][0]['title']=='Example'
+        assert plays5.call_count==1
+    print('Passed Watchlist history skip, personal Sonarr lookup skip and combined API compatibility')

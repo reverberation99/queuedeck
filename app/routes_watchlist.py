@@ -1,6 +1,9 @@
 from app.clients.sonarr_calendar import calendar_rows
 from app.diagnostics import event, public_error
 import os
+import re
+import sqlite3
+import time
 import requests
 from flask import Blueprint, render_template, jsonify, request
 from datetime import datetime, timedelta, timezone
@@ -230,38 +233,15 @@ def _fetch_recent_tv_titles(limit: int = 250) -> set[str]:
 
 
 
-def _recommended_open_url(media_key: str, poster_url: str = "") -> str:
-    base = _cfg("jellyfin_url", "JELLYFIN_URL", "").rstrip("/")
+def _recommended_open_url(media_key, poster_url="", base=None):
+    if base is None:
+        base = _cfg("jellyfin_url", "JELLYFIN_URL", "").rstrip("/")
     if not base:
         return ""
-
-    media_key = str(media_key or "").strip()
-    poster_url = str(poster_url or "").strip()
-
-    item_id = ""
-
-    if media_key.startswith("jellyfin_movie:"):
-        item_id = media_key.split(":", 1)[1].strip()
-    elif media_key.startswith("jellyfin_series:"):
-        item_id = media_key.split(":", 1)[1].strip()
-
-    # fallback: extract Jellyfin item id from poster url like /Items/<id>/Images/Primary
-    if (not item_id) and poster_url:
-        marker = "/Items/"
-        if marker in poster_url:
-            try:
-                tail = poster_url.split(marker, 1)[1]
-                item_id = tail.split("/", 1)[0].strip()
-            except Exception:
-                item_id = ""
-
-    if not item_id:
-        # try TMDB fallback
-        return _tmdb_overview(media_key)
-
-    return f"{base}/web/#/details?id={item_id}"
-
-
+    match = re.fullmatch(r"jellyfin_(?:movie|series):([a-zA-Z0-9_-]+)", media_key)
+    if not match:
+        match = re.search(r"(?:^/img/jellyfin/(?:primary|series)/|/Items/)([a-zA-Z0-9_-]+)(?:[/?]|$)", poster_url)
+    return f"{base}/web/#/details?id={match.group(1)}" if match else ""
 
 
 def _jellyfin_series_tmdb_id(series_id: str) -> str:
@@ -286,7 +266,7 @@ def _jellyfin_series_tmdb_id(series_id: str) -> str:
         return str(prov.get("Tmdb") or "").strip()
     except Exception:
         return ""
-def _recommended_overview(media_key: str) -> str:
+def _recommended_overview(media_key: str, kind="movie") -> str:
     media_key = str(media_key or "").strip()
     item_id = ""
 
@@ -296,7 +276,7 @@ def _recommended_overview(media_key: str) -> str:
         item_id = media_key.split(":", 1)[1].strip()
 
     if not item_id:
-        return _tmdb_overview(media_key)
+        return _tmdb_overview(media_key, kind)
 
     base = _cfg("jellyfin_url", "JELLYFIN_URL", "").rstrip("/")
     api_key = _cfg("jellyfin_api_key", "JELLYFIN_API_KEY", "").strip()
@@ -323,66 +303,11 @@ def _recommended_overview(media_key: str) -> str:
         prov = data.get("ProviderIds") or {}
         tmdb_id = str(prov.get("Tmdb") or "").strip()
         if tmdb_id:
-            return _tmdb_overview(f"tmdb:{tmdb_id}")
+            return _tmdb_overview(f"tmdb:{tmdb_id}", kind)
 
         return ""
     except Exception:
         return ""
-
-
-def _ensure_recommendation_tables():
-    db = get_db()
-
-    db.execute("""
-    CREATE TABLE IF NOT EXISTS user_direct_recommendations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        from_user_id INTEGER NOT NULL,
-        to_user_id INTEGER NOT NULL,
-        media_kind TEXT NOT NULL,
-        media_key TEXT NOT NULL,
-        source TEXT NOT NULL DEFAULT '',
-        title TEXT NOT NULL DEFAULT '',
-        poster_url TEXT NOT NULL DEFAULT '',
-        note TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-        seen INTEGER NOT NULL DEFAULT 0,
-        UNIQUE(from_user_id, to_user_id, media_kind, media_key)
-    )
-    """)
-
-    cols = [r[1] for r in db.execute("PRAGMA table_info(user_direct_recommendations)").fetchall()]
-    if "seen" not in cols:
-        db.execute("ALTER TABLE user_direct_recommendations ADD COLUMN seen INTEGER NOT NULL DEFAULT 0")
-
-    db.execute("""
-    CREATE TABLE IF NOT EXISTS user_recommendation_state (
-        user_id INTEGER NOT NULL,
-        media_kind TEXT NOT NULL,
-        media_key TEXT NOT NULL,
-        state TEXT NOT NULL DEFAULT '',
-        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-        PRIMARY KEY (user_id, media_kind, media_key)
-    )
-    """)
-
-    db.execute("""
-    CREATE TABLE IF NOT EXISTS user_media_feedback (
-        user_id INTEGER NOT NULL,
-        media_kind TEXT NOT NULL,
-        media_key TEXT NOT NULL,
-        source TEXT NOT NULL DEFAULT '',
-        title TEXT NOT NULL DEFAULT '',
-        poster_url TEXT NOT NULL DEFAULT '',
-        rating INTEGER,
-        recommended INTEGER NOT NULL DEFAULT 0,
-        note TEXT NOT NULL DEFAULT '',
-        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-        PRIMARY KEY (user_id, media_kind, media_key)
-    )
-    """)
-
-    db.commit()
 
 
 def _seerr_watchlist_payload() -> dict:
@@ -463,11 +388,6 @@ def _series_poster_url(series: dict, sid: str) -> str:
     return f"/img/sonarr/series/{sid}.jpg" if sid else ""
 
 
-def _feedback_user_id() -> int:
-    me = current_user() or {}
-    return int(me.get("user_id") or 0)
-
-
 def _normalize_media_kind(raw) -> str:
     kind = str(raw or "").strip().lower()
     return kind if kind in {"movie", "series"} else ""
@@ -519,8 +439,7 @@ def _feedback_row_to_dict(row):
 @bp.get("/api/watchlist/feedback")
 @login_required
 def api_watchlist_feedback_get():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     media_kind = _normalize_media_kind(request.args.get("media_kind"))
     media_key = _normalize_media_key(request.args.get("media_key"))
 
@@ -545,8 +464,7 @@ def api_watchlist_feedback_get():
 @bp.post("/api/watchlist/feedback")
 @login_required
 def api_watchlist_feedback_upsert():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -566,43 +484,49 @@ def api_watchlist_feedback_upsert():
 
     db = get_db()
 
-    import time
-    for _ in range(3):
+    # This request owns its connection. Bound lock waits and roll back
+    # failed commits before retrying. Read back within the same transaction.
+    db.execute("PRAGMA busy_timeout = 350")
+    for attempt in range(3):
         try:
-            db.execute(
-        """
-        INSERT INTO user_media_feedback (
-            user_id, media_kind, media_key, source, title, poster_url,
-            rating, recommended, note, created_at, updated_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
-        ON CONFLICT(user_id, media_kind, media_key) DO UPDATE SET
-            source = excluded.source,
-            title = excluded.title,
-            poster_url = excluded.poster_url,
-            rating = excluded.rating,
-            recommended = excluded.recommended,
-            note = excluded.note,
-            updated_at = datetime('now')
-        """,
-        (uid, media_kind, media_key, source, title, poster_url, rating, recommended, note),
-    )
-            db.commit()
+            with db:
+                db.execute(
+                    """
+                    INSERT INTO user_media_feedback (
+                        user_id, media_kind, media_key, source, title, poster_url,
+                        rating, recommended, note, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+                    ON CONFLICT(user_id, media_kind, media_key) DO UPDATE SET
+                        source = excluded.source,
+                        title = excluded.title,
+                        poster_url = excluded.poster_url,
+                        rating = excluded.rating,
+                        recommended = excluded.recommended,
+                        note = excluded.note,
+                        updated_at = datetime('now')
+                    """,
+                    (uid, media_kind, media_key, source, title, poster_url,
+                     rating, recommended, note),
+                )
+                row = db.execute(
+                    """
+                    SELECT media_kind, media_key, source, title, poster_url, rating, recommended, note, updated_at
+                    FROM user_media_feedback
+                    WHERE user_id = ? AND media_kind = ? AND media_key = ?
+                    """,
+                    (uid, media_kind, media_key),
+                ).fetchone()
+                if row is None:
+                    raise RuntimeError("Feedback was not saved")
             break
-        except Exception as e:
-            if "database is locked" in str(e).lower():
-                time.sleep(0.1)
-                continue
-            raise
-
-    row = db.execute(
-        """
-        SELECT media_kind, media_key, source, title, poster_url, rating, recommended, note, updated_at
-        FROM user_media_feedback
-        WHERE user_id = ? AND media_kind = ? AND media_key = ?
-        """,
-        (uid, media_kind, media_key),
-    ).fetchone()
+        except sqlite3.OperationalError as exc:
+            code = getattr(exc, "sqlite_errorcode", 0) & 255
+            if code not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and str(exc) != "database is locked":
+                raise
+            if attempt == 2:
+                return jsonify(ok=False, error="feedback_busy"), 503, {"Retry-After": "1"}
+            time.sleep(0.1)
 
     return jsonify(ok=True, feedback=_feedback_row_to_dict(row))
 
@@ -610,7 +534,6 @@ def api_watchlist_feedback_upsert():
 @bp.get("/api/watchlist/recommendations")
 @login_required
 def api_watchlist_recommendations():
-    _ensure_recommendation_tables()
     rows = get_db().execute(
         """
         SELECT
@@ -647,31 +570,6 @@ def api_watchlist_recommendations():
 
 
 
-def _ensure_direct_recommendations_table():
-    db = get_db()
-    db.execute(
-        """
-        CREATE TABLE IF NOT EXISTS user_direct_recommendations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            from_user_id INTEGER NOT NULL,
-            to_user_id INTEGER NOT NULL,
-            media_kind TEXT NOT NULL,
-            media_key TEXT NOT NULL,
-            source TEXT NOT NULL DEFAULT '',
-            title TEXT NOT NULL DEFAULT '',
-            poster_url TEXT NOT NULL DEFAULT '',
-            note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-            UNIQUE(from_user_id, to_user_id, media_kind, media_key),
-            FOREIGN KEY (from_user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (to_user_id) REFERENCES users(id) ON DELETE CASCADE
-        )
-        """
-    )
-    db.commit()
-
-
 def _lookup_user_by_username(username: str):
     db = get_db()
     return db.execute(
@@ -683,8 +581,7 @@ def _lookup_user_by_username(username: str):
 @bp.post("/api/watchlist/recommend/direct")
 @login_required
 def api_watchlist_recommend_direct():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -733,8 +630,7 @@ def api_watchlist_recommend_direct():
 @bp.post("/api/watchlist/recommendation_state")
 @login_required
 def api_watchlist_recommendation_state():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -780,8 +676,7 @@ def api_watchlist_recommendation_state():
 @bp.get("/api/watchlist/recommended_to_you")
 @login_required
 def api_watchlist_recommended_to_you():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -844,6 +739,7 @@ def api_watchlist_recommended_to_you():
         (uid,),
     ).fetchall()
 
+    base = _cfg("jellyfin_url", "JELLYFIN_URL", "").rstrip("/")
     direct_items = []
     for row in direct_rows:
         if (str(row["media_kind"] or ""), str(row["media_key"] or "")) in hidden:
@@ -854,7 +750,7 @@ def api_watchlist_recommended_to_you():
             "source": str(row["source"] or ""),
             "title": str(row["title"] or ""),
             "poster_url": str(row["poster_url"] or ""),
-            "open_url": _recommended_open_url(str(row["media_key"] or ""), str(row["poster_url"] or "")),
+            "open_url": _recommended_open_url(str(row["media_key"] or ""), str(row["poster_url"] or ""), base),
             "note": str(row["note"] or ""),
             "from_username": str(row["from_username"] or ""),
             "created_at": str(row["created_at"] or ""),
@@ -870,8 +766,8 @@ def api_watchlist_recommended_to_you():
             "source": str(row["source"] or ""),
             "title": str(row["title"] or ""),
             "poster_url": str(row["poster_url"] or ""),
-            "open_url": _recommended_open_url(str(row["media_key"] or ""), str(row["poster_url"] or "")),
-            "overview": str(row.get("overview") or ""),
+            "open_url": _recommended_open_url(str(row["media_key"] or ""), str(row["poster_url"] or ""), base),
+            "overview": "",
             "recommend_count": int(row["recommend_count"] or 0),
             "avg_rating": (float(row["avg_rating"]) if row["avg_rating"] is not None else None),
             "updated_at": str(row["updated_at"] or ""),
@@ -884,8 +780,7 @@ def api_watchlist_recommended_to_you():
 @bp.get("/api/watchlist/recommendations_sent")
 @login_required
 def api_watchlist_recommendations_sent():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -893,18 +788,18 @@ def api_watchlist_recommendations_sent():
 
     direct_rows = db.execute(
         """
-        SELECT r.media_kind, r.media_key, u.username
+        SELECT r.media_kind, r.media_key, r.title, r.poster_url, r.updated_at, u.username
         FROM user_direct_recommendations r
         JOIN users u ON u.id = r.to_user_id
         WHERE r.from_user_id = ?
-        ORDER BY lower(u.username) ASC
+        ORDER BY r.updated_at DESC, lower(u.username)
         """,
         (uid,),
     ).fetchall()
 
     global_rows = db.execute(
         """
-        SELECT media_kind, media_key
+        SELECT media_kind, media_key, title, poster_url, updated_at
         FROM user_media_feedback
         WHERE user_id = ? AND recommended = 1
         """,
@@ -920,6 +815,9 @@ def api_watchlist_recommendations_sent():
             cur = {
                 "media_kind": str(row["media_kind"] or ""),
                 "media_key": str(row["media_key"] or ""),
+                "title": row["title"] or "",
+                "poster_url": row["poster_url"] or "",
+                "updated_at": row["updated_at"] or "",
                 "recipients": [],
                 "everyone": False,
             }
@@ -935,11 +833,17 @@ def api_watchlist_recommendations_sent():
             cur = {
                 "media_kind": str(row["media_kind"] or ""),
                 "media_key": str(row["media_key"] or ""),
+                "title": row["title"] or "",
+                "poster_url": row["poster_url"] or "",
+                "updated_at": row["updated_at"] or "",
                 "recipients": [],
                 "everyone": False,
             }
             items[key] = cur
         cur["everyone"] = True
+        cur["title"] = cur["title"] or row["title"] or ""
+        cur["poster_url"] = cur["poster_url"] or row["poster_url"] or ""
+        cur["updated_at"] = max(cur["updated_at"], row["updated_at"] or "")
 
     return jsonify(ok=True, items=list(items.values()))
 
@@ -948,7 +852,7 @@ def api_watchlist_recommendations_sent():
 @bp.get("/api/watchlist/users")
 @login_required
 def api_watchlist_users():
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -986,11 +890,8 @@ def watchlist_page():
 def api_watchlist():
     try:
         now = datetime.now(timezone.utc)
-        seen_range = str(request.args.get("seen_range") or "3m").strip().lower()
-        seen_cutoff = _seen_range_cutoff(seen_range, now)
-        seen_fetch_limit = _seen_fetch_limit(seen_range)
-        seen_display_cap = _seen_display_cap(seen_range)
-
+        view = request.args.get("view")
+        review_only = view == "seen"
         sonarr_ok = bool(_cfg("sonarr_url", "SONARR_URL") and _cfg("sonarr_api_key", "SONARR_API_KEY"))
         radarr_ok = bool(_cfg("radarr_url", "RADARR_URL") and _cfg("radarr_api_key", "RADARR_API_KEY"))
         sonarr_user_ok = _has_user_connection("sonarr_url", "sonarr_api_key")
@@ -1001,7 +902,7 @@ def api_watchlist():
         calendar_items = []
 
         # ================= TV =================
-        if sonarr_ok:
+        if not review_only and sonarr_ok:
             cal = _safe_sonarr_calendar(
                 now.date().isoformat(),
                 (now + timedelta(days=365)).date().isoformat()
@@ -1009,7 +910,7 @@ def api_watchlist():
 
             slug_map = None
             base = _cfg("sonarr_url", "SONARR_URL").rstrip("/")
-            watched_tv_titles = _fetch_recent_tv_titles(limit=250)
+            watched_tv_titles = set() if sonarr_user_ok else _fetch_recent_tv_titles(limit=250)
 
             tv_map = {}
 
@@ -1051,6 +952,9 @@ def api_watchlist():
 
                 calendar_items.append({
                     "kind": "tv",
+                    "season": ep.get("seasonNumber"),
+                    "episode": ep.get("episodeNumber"),
+                    "finale": ep.get("finaleType"),
                     "source": "sonarr",
                     "title": series.get("title"),
                     "subtitle": " • ".join(filter(None, (episode_tag, str(episode_title or "").strip()))),
@@ -1062,7 +966,7 @@ def api_watchlist():
             tv = sorted(tv_map.values(), key=lambda x: _parse_dt(x["air_date"]))
 
         # ================= MOVIES =================
-        if radarr_ok and radarr_user_ok:
+        if not review_only and radarr_ok and radarr_user_ok:
             try:
                 raw = get_upcoming_missing(days=365, limit=500) or []
                 raw = enrich_movies_with_tmdb_release_dates(raw, region="US")
@@ -1131,90 +1035,119 @@ def api_watchlist():
         # ================= SEEN =================
         seen = {"movies": [], "series": []}
 
-        try:
-            jf_base = _user_setting("jellyfin_url").rstrip("/")
-            jf_key = _user_setting("jellyfin_api_key")
-            jf_user = _user_setting("jellyfin_user")
+        # Keep the original combined response for callers without a view.
+        if view != "queue":
+            try:
+                seen_range = str(request.args.get("seen_range") or "3m").strip().lower()
+                seen_cutoff = _seen_range_cutoff(seen_range, now)
+                seen_fetch_limit = _seen_fetch_limit(seen_range)
+                seen_display_cap = _seen_display_cap(seen_range)
 
-            if jf_base and jf_key and jf_user:
-                user_id = _get_user_id(jf_base, jf_key, jf_user)
-                rows = _fetch_recently_played(jf_base, jf_key, user_id, limit=seen_fetch_limit)
+                jf_base = _user_setting("jellyfin_url").rstrip("/")
+                jf_key = _user_setting("jellyfin_api_key")
+                jf_user = _user_setting("jellyfin_user")
 
-                series_map = {}
+                if jf_base and jf_key and jf_user:
+                    user_id = _get_user_id(jf_base, jf_key, jf_user)
+                    rows = _fetch_recently_played(jf_base, jf_key, user_id, limit=seen_fetch_limit)
 
-                for row in rows:
-                    typ = str(row.get("Type") or "").strip().lower()
-                    played = row.get("DatePlayed")
-                    played_dt = _parse_dt(played)
+                    series_map = {}
 
-                    if seen_cutoff is not None:
-                        # Only filter when Jellyfin actually gives us a valid played date.
-                        # Missing DatePlayed should not wipe out the Seen list.
-                        if played_dt and played_dt < seen_cutoff:
-                            continue
+                    for row in rows:
+                        typ = str(row.get("Type") or "").strip().lower()
+                        played = row.get("DatePlayed")
+                        played_dt = _parse_dt(played)
 
-                    if typ == "movie":
-                        provider_ids = row.get("ProviderIds") or {}
-                        tmdb_id = str(provider_ids.get("Tmdb") or "").strip()
-                        media_key = f"tmdb:{tmdb_id}" if tmdb_id else f"jellyfin_movie:{row.get('Id')}"
+                        if seen_cutoff is not None:
+                            # Only filter when Jellyfin actually gives us a valid played date.
+                            # Missing DatePlayed should not wipe out the Seen list.
+                            if played_dt and played_dt < seen_cutoff:
+                                continue
 
-                        seen["movies"].append({
-                            "title": row.get("Name"),
-                            "poster_url": f"/img/jellyfin/primary/{row.get('Id')}",
-                            "date": played,
-                            "media_kind": "movie",
-                            "media_key": media_key,
-                            "source": "jellyfin",
-                        })
+                        if typ == "movie":
+                            provider_ids = row.get("ProviderIds") or {}
+                            tmdb_id = str(provider_ids.get("Tmdb") or "").strip()
+                            media_key = f"tmdb:{tmdb_id}" if tmdb_id else f"jellyfin_movie:{row.get('Id')}"
 
-                    elif typ == "episode":
-                        series_id = str(row.get("SeriesId") or "")
-                        series_name = str(row.get("SeriesName") or row.get("Name") or "").strip()
-                        if not series_name:
-                            continue
-
-                        key = series_id or series_name.lower()
-                        cur = series_map.get(key)
-
-                        if not cur:
-                            cur = {
-                                "title": series_name,
-                                "poster_url": f"/img/jellyfin/series/{row.get('SeriesId') or row.get('Id')}",
+                            seen["movies"].append({
+                                "title": row.get("Name"),
+                                "poster_url": f"/img/jellyfin/primary/{row.get('Id')}",
                                 "date": played,
-                                "episode_count": 0,
-                                "media_kind": "series",
-                                "media_key": (
-                                    f"tmdb:{_jellyfin_series_tmdb_id(row.get('SeriesId') or row.get('Id'))}"
-                                    if _jellyfin_series_tmdb_id(row.get('SeriesId') or row.get('Id'))
-                                    else f"jellyfin_series:{row.get('SeriesId') or row.get('Id')}"
-                                ),
+                                "media_kind": "movie",
+                                "media_key": media_key,
                                 "source": "jellyfin",
-                            }
-                            series_map[key] = cur
+                            })
 
-                        cur["episode_count"] += 1
+                        elif typ == "episode":
+                            series_id = str(row.get("SeriesId") or "")
+                            series_name = str(row.get("SeriesName") or row.get("Name") or "").strip()
+                            if not series_name:
+                                continue
 
-                        prev_dt = _parse_dt(cur.get("date"))
-                        new_dt = _parse_dt(played)
-                        if new_dt and (not prev_dt or new_dt > prev_dt):
-                            cur["date"] = played
+                            key = series_id or series_name.lower()
+                            cur = series_map.get(key)
 
-                seen["series"] = list(series_map.values())
+                            if not cur:
+                                cur = {
+                                    "title": series_name,
+                                    "poster_url": f"/img/jellyfin/series/{row.get('SeriesId') or row.get('Id')}",
+                                    "date": played,
+                                    "episode_count": 0,
+                                    "media_kind": "series",
+                                    "_series_id": series_id or str(row.get("Id") or ""),
+                                    "source": "jellyfin",
+                                }
+                                series_map[key] = cur
 
-                seen["movies"].sort(
-                    key=lambda x: _parse_dt(x.get("date")) or datetime.min.replace(tzinfo=timezone.utc),
-                    reverse=True
-                )
-                seen["series"].sort(
-                    key=lambda x: _parse_dt(x.get("date")) or datetime.min.replace(tzinfo=timezone.utc),
-                    reverse=True
-                )
+                            cur["episode_count"] += 1
 
-                seen["movies"] = seen["movies"][:seen_display_cap]
-                seen["series"] = seen["series"][:seen_display_cap]
+                            prev_dt = _parse_dt(cur.get("date"))
+                            new_dt = _parse_dt(played)
+                            if new_dt and (not prev_dt or new_dt > prev_dt):
+                                cur["date"] = played
 
-        except Exception:
-            event("seen request failed", warning=True)
+                    seen["series"] = list(series_map.values())
+
+                    seen["movies"].sort(
+                        key=lambda x: _parse_dt(x.get("date")) or datetime.min.replace(tzinfo=timezone.utc),
+                        reverse=True
+                    )
+                    seen["series"].sort(
+                        key=lambda x: _parse_dt(x.get("date")) or datetime.min.replace(tzinfo=timezone.utc),
+                        reverse=True
+                    )
+
+                    seen["movies"] = seen["movies"][:seen_display_cap]
+                    seen["series"] = seen["series"][:seen_display_cap]
+                    for series in seen["series"]:
+                        series_id = series.pop("_series_id")
+                        tmdb_id = _jellyfin_series_tmdb_id(series_id)
+                        series["media_key"] = f"tmdb:{tmdb_id}" if tmdb_id else f"jellyfin_series:{series_id}"
+
+            except Exception:
+                event("seen request failed", warning=True)
+
+                if review_only:
+                    raise
+
+        if review_only:
+            uid = _current_user_id()
+            if uid <= 0:
+                return jsonify(ok=False, error="not_logged_in"), 401
+            db = get_db()
+            feedback = []
+            for kind, group in (("series", "series"), ("movie", "movies")):
+                keys = list({item["media_key"] for item in seen[group]})
+                for start in range(0, len(keys), 400):
+                    batch = keys[start:start + 400]
+                    marks = ",".join("?" for _ in batch)
+                    rows = db.execute(
+                        "SELECT media_kind, media_key, source, title, poster_url, rating, recommended, note, updated_at "
+                        f"FROM user_media_feedback WHERE user_id = ? AND media_kind = ? AND media_key IN ({marks})",
+                        (uid, kind, *batch),
+                    )
+                    feedback.extend(_feedback_row_to_dict(row) for row in rows)
+            return jsonify(ok=True, seen=seen, feedback=feedback)
 
         if (not radarr_user_ok) and not movies:
             seerr_payload = _seerr_watchlist_payload()
@@ -1244,7 +1177,6 @@ def api_watchlist():
 @bp.get("/api/watchlist/community-ratings")
 @login_required
 def api_watchlist_community_ratings():
-    _ensure_recommendation_tables()
 
     db = get_db()
 
@@ -1267,26 +1199,30 @@ def api_watchlist_community_ratings():
         """
     ).fetchall()
 
+    base = _cfg("jellyfin_url", "JELLYFIN_URL", "").rstrip("/")
+    grouped = {}
+    if rows:
+        pairs = [(row["media_kind"], row["media_key"]) for row in rows]
+        markers = ",".join("(?,?)" for _ in pairs)
+        for entry in db.execute(
+            f"""
+            WITH selected(kind, key) AS (VALUES {markers})
+            SELECT f.media_kind, f.media_key, u.username, f.rating
+            FROM user_media_feedback f
+            JOIN selected s ON s.kind = f.media_kind AND s.key = f.media_key
+            JOIN users u ON u.id = f.user_id
+            WHERE f.rating IS NOT NULL
+            ORDER BY lower(u.username)
+            """,
+            [value for pair in pairs for value in pair],
+        ):
+            grouped.setdefault((entry["media_kind"], entry["media_key"]), []).append(entry)
+
     items = []
     for row in rows:
         media_kind = str(row["media_kind"] or "")
         media_key = str(row["media_key"] or "")
-
-        rating_rows = db.execute(
-            """
-            SELECT
-                u.username,
-                f.rating
-            FROM user_media_feedback f
-            JOIN users u ON u.id = f.user_id
-            WHERE f.media_kind = ?
-              AND f.media_key = ?
-              AND f.rating IS NOT NULL
-            ORDER BY lower(u.username) ASC
-            """,
-            (media_kind, media_key),
-        ).fetchall()
-
+        rating_rows = grouped.get((media_kind, media_key), [])
         ratings = []
         for rr in rating_rows:
             try:
@@ -1304,8 +1240,8 @@ def api_watchlist_community_ratings():
             "source": str(row["source"] or ""),
             "title": str(row["title"] or ""),
             "poster_url": str(row["poster_url"] or ""),
-            "open_url": _recommended_open_url(media_key, str(row["poster_url"] or "")),
-            "overview": _recommended_overview(media_key),
+            "open_url": _recommended_open_url(media_key, str(row["poster_url"] or ""), base),
+            "overview": "",
             "avg_rating": float(row["avg_rating"] or 0),
             "rating_count": int(row["rating_count"] or 0),
             "updated_at": str(row["updated_at"] or ""),
@@ -1316,11 +1252,28 @@ def api_watchlist_community_ratings():
 
 
 
+@bp.get("/api/watchlist/rating-synopsis")
+@login_required
+def api_rating_synopsis():
+    kind = request.args.get("kind", "")
+    key = request.args.get("key", "")
+    if kind not in ("movie", "series") or not (
+        re.fullmatch(r"tmdb:[0-9]+", key)
+        or re.fullmatch(f"jellyfin_{kind}:[a-zA-Z0-9_-]+", key)
+    ):
+        return jsonify(ok=False), 400
+    if not get_db().execute(
+        "SELECT 1 FROM user_media_feedback WHERE media_kind=? AND media_key=? AND rating IS NOT NULL LIMIT 1",
+        (kind, key),
+    ).fetchone():
+        return jsonify(ok=False), 404
+    return jsonify(ok=True, overview=_recommended_overview(key, kind))
+
+
 @bp.get("/api/watchlist/notifications")
 @login_required
 def api_watchlist_notifications():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -1366,8 +1319,7 @@ def api_watchlist_notifications():
 @bp.post("/api/watchlist/notifications/mark-seen")
 @login_required
 def api_watchlist_notifications_mark_seen():
-    _ensure_recommendation_tables()
-    uid = _feedback_user_id()
+    uid = _current_user_id()
     if uid <= 0:
         return jsonify(ok=False, error="not_logged_in"), 401
 
@@ -1382,34 +1334,25 @@ def api_watchlist_notifications_mark_seen():
     return jsonify(ok=True)
 
 
-def _tmdb_overview(media_key: str) -> str:
+def _tmdb_overview(media_key: str, kind="movie") -> str:
     media_key = str(media_key or "").strip()
 
     if not media_key.startswith("tmdb:"):
         return ""
 
     tmdb_id = media_key.split(":", 1)[1].strip()
-    if not tmdb_id:
+    if not re.fullmatch(r"[0-9]+", tmdb_id):
         return ""
-
     api_key = _cfg("tmdb_api_key", "TMDB_API_KEY", "").strip()
     if not api_key:
         return ""
-
+    category = "tv" if kind == "series" else "movie"
     try:
         r = requests.get(
-            f"https://api.themoviedb.org/3/movie/{tmdb_id}",
+            f"https://api.themoviedb.org/3/{category}/{tmdb_id}",
             params={"api_key": api_key},
-            timeout=20,
+            timeout=6,
         )
-        if r.status_code == 404:
-            # try tv fallback
-            r = requests.get(
-                f"https://api.themoviedb.org/3/tv/{tmdb_id}",
-                params={"api_key": api_key},
-                timeout=20,
-            )
-
         r.raise_for_status()
         data = r.json() or {}
         return str(data.get("overview") or "").strip()
