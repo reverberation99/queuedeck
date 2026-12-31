@@ -83,6 +83,53 @@ with tempfile.TemporaryDirectory() as folder:
             with patch.dict(os.environ,QD_SONARR_CALENDAR_API=mode):
                 assert expected in health("sonarr")["calendar"]
     print("Passed storage overview, SQLite check, admin guard, Jellyfin fallback and calendar preference")
+    from app.backups import Store
+    import sqlite3
+    from pathlib import Path
+    import datetime as backup_time
+    backup_url = '/api/admin/backups'
+    def backup_call(action, **extra):
+        return a.post(backup_url,json=dict(action=action,**extra))
+    with patch.dict(os.environ, QD_BACKUP_DIR=folder+'/snapshots'):
+        assert b.post(backup_url,json=dict(action='manual')).status_code == 403
+        assert backup_call('manual',path='/other').status_code == 400
+        store = Store()
+        assert not store.run(daily=True) and not store.root.exists()
+        cfg = backup_call('status').get_json()['config']
+        assert cfg == dict(keep=14,enabled=False,zone='UTC',at='03:00')
+        for bad in (dict(keep=0),dict(at='24:00'),dict(enabled=1),dict(zone='../tmp')):
+            assert backup_call('save',config=cfg|bad).status_code == 400
+        with store.lock():
+            assert backup_call('manual').status_code == 409
+        assert backup_call('manual').status_code == 503
+        store.root.mkdir(mode=0o700)
+        manual = backup_call('manual').get_json()['history'][0]
+        copy = store.root/manual['name']
+        assert copy.stat().st_mode & 0o777 == 0o600
+        backup_db = sqlite3.connect(copy)
+        assert backup_db.execute('SELECT count(*) FROM users').fetchone()[0] == 2
+        assert backup_db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+        backup_db.close()
+        other = store.root/'unrelated.sqlite'
+        other.write_text('preserve')
+        assert backup_call('save',config=cfg|dict(enabled=True,keep=1)).status_code == 200
+        def day(d,h):
+            return backup_time.datetime(2026,12,d,h,tzinfo=backup_time.timezone.utc)
+        assert not store.run(True, day(1,2))
+        assert store.run(True, day(1,3)) and not Store().run(True,day(1,4))
+        first = store.root/store.status()['history'][0]['name']
+        with patch.object(store,'snapshot',side_effect=OSError('fixture')):
+            try:
+                store.run(True,day(2,4))
+            except OSError:
+                pass
+            else:
+                raise AssertionError
+        assert first.exists() and store.status()['failed']
+        assert store.run(True,day(2,5)) and not first.exists()
+        assert len(store.status()['history']) == 2 and copy.exists() and other.read_text()=='preserve'
+        assert backup_call('save',config=cfg).status_code == 200
+    print("Passed admin-only backups, verified copy, lock, schedule, retention and failure recovery")
     # Fresh admins can open Home with no global settings or only a personal connection.
     assert a.get('/').status_code == 200
     from app.models_settings import update_user_admin_settings

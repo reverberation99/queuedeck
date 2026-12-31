@@ -907,3 +907,27 @@ def storage_health():
             _integrity_lock.release()
     except (OSError, sqlite3.Error, ValueError):
         return jsonify(ok=False), 503
+
+
+@bp.post("/api/admin/backups")
+@login_required
+def backup_actions():
+    from .backups import Store, Busy, valid
+    if not is_admin():
+        return jsonify(ok=False), 403
+    body = request.get_json(silent=True)
+    store = Store()
+    try:
+        if body == {"action": "manual"}:
+            store.run()
+        elif isinstance(body, dict) and set(body) == {"action", "config"} and body["action"] == "save":
+            if not valid(body["config"]):
+                return jsonify(ok=False), 400
+            store.save(body["config"])
+        elif body != {"action": "status"}:
+            return jsonify(ok=False), 400
+        return jsonify(ok=True, **store.status())
+    except Busy:
+        return jsonify(ok=False), 409
+    except Exception:
+        return jsonify(ok=False), 503

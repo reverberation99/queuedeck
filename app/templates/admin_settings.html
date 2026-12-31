@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/static/v2/deck.css">
 <link rel="stylesheet" href="/static/v2/control.css">
 <link rel="stylesheet" href="/static/v2/integration_health.css?v=3">
+<link rel="stylesheet" href="/static/v2/backups.css">
 </head>
   <body class="q2 admin_settings signed">
 {% include '_deck.html' %}
@@ -33,6 +34,8 @@
 <strong>Users</strong><span>Manage accounts and individual connections.</span><em>Jellyfin · Sonarr · Radarr · Seerr</em></a>
 <a href="#security"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v5q0 7-9 11Q3 18 3 11V6ZM8 12l3 3 5-6"/></svg>
 <strong>Login security</strong><span>Review sign-ins and failed attempts.</span><em>Activity history</em></a>
+<a href="#backups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v5H4zM5 9v11h14V9M9 13h6"/></svg>
+<strong>Backups</strong><span>Protect your database and review recent copies.</span><em>Schedule and history</em></a>
 <a href="#system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
 <strong>System health</strong><span>Test connections and check resource use.</span><em>QueueDeck {{ app_version }}</em></a>
 <a href="/admin/rewind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 2 12 11 19ZM22 5 13 12 22 19Z"/></svg>
@@ -93,6 +96,33 @@
             </div>
           </section>
 </div>
+<div id="backups" data-panel hidden>
+  <h1 tabindex="-1">Backups</h1>
+  <p>Each copy includes accounts, viewing data and integration keys. Protect this directory and keep a separate copy of your signing key and Compose file.</p>
+  <section class="miniCard">
+    <div class="qdTools"><strong id="qbLatest">Loading backup history…</strong>
+      <button class="btn" id="qbNow" type="button" disabled>Back up now</button></div>
+    <p id="qbPath"></p>
+    <div id="qbMessage" role="status"></div>
+  </section>
+  <section class="miniCard">
+    <div class="miniCardTitle">Daily schedule</div>
+    <label><input id="qbEnabled" type="checkbox" disabled> Back up automatically</label>
+    <div class="qbFields">
+      <label>Daily at<input type="time" id="qbAt" required disabled></label>
+      <label>Time zone<input id="qbZone" type="text" maxlength="64" required disabled></label>
+      <label>Scheduled copies to keep<input type="number" id="qbKeep" min="1" max="90" required disabled></label>
+    </div>
+    <p>Use UTC or a zone like America/Chicago. If today’s time has passed, enabling runs a backup within a minute. Older scheduled copies rotate after a successful daily backup. Manual copies stay until you remove them.</p>
+    <button class="btn secondary" id="qbSave" type="button" disabled>Save schedule</button>
+    <span id="qbSaved" role="status"></span>
+  </section>
+  <section class="miniCard">
+    <div class="qdTools"><strong>Backup history</strong><button class="btn secondary" type="button" id="qbRefresh">Refresh</button></div>
+    <p>Times use your browser’s time zone. Each snapshot is checked when created.</p>
+    <div id="qbHistory"></div>
+  </section>
+</div>
 <div id="system" data-panel hidden><h1 tabindex="-1">System health</h1>
         <section class="miniCard" id="qdOverview" aria-labelledby="qdOverviewTitle">
           <div class="miniCardTitle" id="qdOverviewTitle">System overview</div>
@@ -106,6 +136,7 @@
             <div class="adminHint" id="qhDisk"></div>
             <button type="button" class="btn secondary" id="qhRun">Check integrity</button>
           </div>
+          <a id="qbHealth" href="#backups">Backup history</a>
           <div class="qhUsage">
             <div>Container CPU <strong id="adminCpuText">—</strong></div>
             <div>Memory <strong id="adminMemText">—</strong></div>
@@ -356,7 +387,7 @@
 <button class="btn secondary" id="reloadBtn">Discard</button>
 <button class="btn" id="saveBtn">Save changes</button></div>
 </footer></main>
-    <script src="/static/v2/admin_settings.js?v=health23"></script>
+    <script src="/static/v2/admin_settings.js?v=backup1"></script>
   
 <script src="/static/v2/admin_settings2.js?v=control1"></script>
 
@@ -370,5 +401,6 @@
 <script src="/static/v2/admin_settings4.js?v=control1"></script>
 
 <script src="/static/v2/integration_health.js?v=2"></script>
+<script src="/static/v2/backups.js"></script>
 </body>
 </html>

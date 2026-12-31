@@ -1,0 +1,8 @@
+#backups section{margin:16px 0;padding:20px}
+#backups .qbFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px;margin:16px 0}
+#backups .qbFields input{display:block;width:100%;padding:10px;margin-top:6px;border:1px solid #ffffff30;background:#121426;color:#fff;color-scheme:dark;border-radius:10px;font:inherit}
+#backups input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#77efda}
+#qbMessage,#qbSaved{color:#ffca88}
+#qbHistory details{margin:8px 0;overflow-wrap:anywhere}
+#qbHistory summary{cursor:pointer;color:#83eedb}
+#control #qbHealth{display:inline-block;margin:10px 0;font-size:14px}
