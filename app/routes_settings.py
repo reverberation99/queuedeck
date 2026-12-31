@@ -779,3 +779,65 @@ def settings_jellyfin_views():
         out["views"] = out.get("items", [])
 
     return jsonify(out), (200 if out.get("ok") else 400)
+
+
+@bp.post("/api/admin/integration-health")
+@login_required
+def integration_health():
+    """Probe only saved connections belonging to the signed-in admin."""
+    import re
+    from time import monotonic
+    from .routes_discover import _discover_settings
+
+    if not is_admin():
+        return jsonify(ok=False), 403
+    body = request.get_json(silent=True)
+    probes = {"jellyfin": _test_jellyfin, "sonarr": _test_sonarr,
+              "radarr": _test_radarr, "seerr": _test_seerr}
+    if not isinstance(body, dict) or set(body) != {"service"}:
+        return jsonify(ok=False), 400
+    service = body["service"]
+    if not isinstance(service, str) or service not in (*probes, "summary"):
+        return jsonify(ok=False), 400
+    cfg = get_user_admin_settings(_current_user_id())
+
+    def values(name):
+        fields = ["url", "api_key"]
+        if name == "jellyfin":
+            fields.append("user")
+        return [cfg.get(name + "_" + field, "").strip() for field in fields]
+
+    def state(args):
+        return "ready" if all(args) else "incomplete" if any(args) else "unset"
+
+    if service == "summary":
+        settings = _discover_settings()
+        def present(*keys):
+            return any(str(settings.get(k) or "").strip() not in ("", "[]") for k in keys)
+        return jsonify(services={key: state(values(key)) for key in probes},
+                       sources={"TMDb": present("tmdb_api_key", "tmdb_bearer_token"),
+                                "Trakt": present("trakt_client_id"),
+                                "Letterboxd": present("letterboxd_rss_url", "letterboxd_rss_urls")})
+
+    args = values(service)
+    if not all(args):
+        return jsonify(state=state(args))
+    start = monotonic()
+    result = probes[service](*args)
+    elapsed = round((monotonic() - start) * 1000)
+    version = str(result.get("version") or "")
+    if not re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,6}){1,4}", version):
+        version = ""
+    if result.get("ok") and (service in ("jellyfin", "seerr") or version):
+        return jsonify(state="online", ms=elapsed, version=version)
+    error = result.get("error", "")
+    hint = "Check the service URL and saved settings."
+    if error in ("Provider returned HTTP 401", "Provider returned HTTP 403"):
+        hint = "Check the API key and its permissions."
+    elif error == "Provider timed out":
+        hint = "Timed out. Check server load and connectivity."
+    elif service == "jellyfin" and error.endswith("not found"):
+        hint = "Check the assigned Jellyfin username."
+    elif result.get("ok"):
+        hint = "The service replied without a recognized version."
+    return jsonify(state="failed", ms=elapsed, hint=hint)

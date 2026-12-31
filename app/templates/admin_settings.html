@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/static/v2/admin_settings.css">
 <link rel="stylesheet" href="/static/v2/deck.css">
 <link rel="stylesheet" href="/static/v2/control.css">
+<link rel="stylesheet" href="/static/v2/integration_health.css">
 </head>
   <body class="q2 admin_settings signed">
 {% include '_deck.html' %}
@@ -33,7 +34,7 @@
 <a href="#security"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v5q0 7-9 11Q3 18 3 11V6ZM8 12l3 3 5-6"/></svg>
 <strong>Login security</strong><span>Review sign-ins and failed attempts.</span><em>Activity history</em></a>
 <a href="#system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
-<strong>System health</strong><span>Check resource use and container status.</span><em>QueueDeck {{ app_version }}</em></a>
+<strong>System health</strong><span>Test connections and check resource use.</span><em>QueueDeck {{ app_version }}</em></a>
 <a href="/admin/rewind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 2 12 11 19ZM22 5 13 12 22 19Z"/></svg>
 <strong>Rewind</strong><span>Manage access to the annual viewing recap.</span><em>Year in review</em></a>
 </nav></div>
@@ -93,6 +94,18 @@
           </section>
 </div>
 <div id="system" data-panel hidden><h1 tabindex="-1">System health</h1>
+        <section class="miniCard" id="qdChecks" aria-labelledby="qdCheckTitle">
+          <div class="healthTop">
+            <div class="miniCardTitle" id="qdCheckTitle">Integration health</div>
+            <button type="button" class="btn secondary" id="qdTestAll">Test all connections</button>
+          </div>
+          <p>Checks use your saved connections. Seerr reports server availability only. Save any edits and reload before testing.</p>
+          <div id="qdCheckRows"></div>
+          <p id="qdCheckNote" role="status"></p>
+          <details><summary>Discover sources · configuration only</summary>
+            <div id="qdSources"></div>
+          </details>
+        </section>
         <div class="miniCard" id="adminSystemUsageCard" style="margin-bottom:16px;">
           <div class="miniCardTitle">System Usage<span class="miniHelpTip" title="Local CPU, memory and storage measurements. Some Docker details are unavailable without a daemon connection.">?</span></div>
           <div class="miniCardSub">Live Docker container stats for QueueDeck.</div>
@@ -399,5 +412,6 @@
 
 <script src="/static/v2/admin_settings4.js?v=control1"></script>
 
+<script src="/static/v2/integration_health.js"></script>
 </body>
 </html>

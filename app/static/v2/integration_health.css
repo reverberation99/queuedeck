@@ -1,0 +1,14 @@
+#qdChecks{margin-bottom:16px}
+#qdChecks .healthTop{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+#qdCheckRows>div{display:grid;grid-template-columns:24% 1fr auto;align-items:center;gap:12px;padding:14px 0;border-top:1px solid #ffffff1c}
+#qdChecks button{white-space:nowrap}
+#qdChecks button:disabled{opacity:.48;cursor:default}
+#qdCheckRows span{color:#bdc5da}
+#qdCheckRows [data-state=online],#qdChecks summary{color:#75edd9}
+#qdCheckRows :is([data-state=failed],[data-state=incomplete],[data-state=error]){color:#ffce87}
+#qdChecks summary{cursor:pointer}
+#qdSources{display:flex;gap:10px 20px;flex-wrap:wrap;font-size:14px;padding-top:12px}
+@media(max-width:540px){
+ #qdCheckRows>div{grid-template-columns:1fr auto;gap:4px 10px}
+ #qdCheckRows button{grid-area:1/2/3/3}
+}

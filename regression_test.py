@@ -22,6 +22,26 @@ with tempfile.TemporaryDirectory() as folder:
     for uid, client in enumerate((a, b), 1):
         assert client.post('/login', data=dict(username=('first','second')[uid-1],
                                               password='temporary-only')).status_code == 302
+    health_url = "/api/admin/integration-health"
+    with patch("app.routes_settings.get_user_admin_settings", return_value={
+        "sonarr_url":"http://test.invalid","sonarr_api_key":"private-fixture",
+        "radarr_url":"http://test.invalid"
+    }), patch("requests.get") as probe:
+        assert b.post(health_url,json={"service":"summary"}).status_code == 403
+        assert a.post(health_url,json={"service":"sonarr","url":"http://other.invalid"}).status_code == 400
+        summary = a.post(health_url,json={"service":"summary"}).get_json()
+        assert summary["services"] == dict(sonarr="ready",radarr="incomplete",seerr="unset",jellyfin="unset")
+        assert a.post(health_url,json={"service":"radarr"}).get_json()["state"] == "incomplete"
+        probe.assert_not_called()
+        probe.return_value.status_code = 200
+        probe.return_value.json.return_value = {"version":"5.0.0.3250"}
+        row = a.post(health_url,json={"service":"sonarr"}).get_json()
+        assert row["version"] == "5.0.0.3250" and row["state"] == "online" and row["ms"] >= 0
+        assert probe.call_args.kwargs["allow_redirects"] is False
+        probe.side_effect = RuntimeError("private-fixture")
+        failed = a.post(health_url,json={"service":"sonarr"})
+        assert failed.get_json()["state"] == "failed" and b"private-fixture" not in failed.data
+    print("Passed admin integration health, saved settings, setup states, timing and redaction")
     # Fresh admins can open Home with no global settings or only a personal connection.
     assert a.get('/').status_code == 200
     from app.models_settings import update_user_admin_settings

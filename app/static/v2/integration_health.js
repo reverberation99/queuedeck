@@ -1,0 +1,81 @@
+(() => {
+  const rows = document.getElementById('qdCheckRows');
+  const all = document.getElementById('qdTestAll');
+  const note = document.getElementById('qdCheckNote');
+  const names = {jellyfin:'Jellyfin', sonarr:'Sonarr', radarr:'Radarr', seerr:'Seerr'};
+  const states = {ready:'Not tested', unset:'Not configured', incomplete:'Setup incomplete',
+    online:'Reachable', failed:'Check failed', pending:'Checking…', error:'No result'};
+  const entries = [];
+  let loaded = false;
+  function add(parent, tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  async function request(service) {
+    const response = await fetch('/api/admin/integration-health', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({service}),
+      redirect:'error', cache:'no-store', signal:AbortSignal.timeout(16000)
+    });
+    if (!response.ok) throw Error();
+    return response.json();
+  }
+  function show(entry, state, info='') {
+    entry.state = state;
+    entry.status.textContent = states[state];
+    entry.status.dataset.state = state;
+    entry.info.textContent = info;
+    entry.button.disabled = ['pending','unset','incomplete'].includes(state);
+    entry.button.textContent = state === 'failed' || state === 'error' ? 'Retry' : 'Test';
+    all.disabled = entries.some(e => e.state === 'pending') || !entries.some(e => !e.button.disabled);
+    const issues = entries.filter(e => ['failed','error','incomplete'].includes(e.state));
+    note.textContent = entries.some(e => e.state === 'pending') ? 'Checking saved connections…' :
+      issues.length ? 'Needs attention • '+issues.map(e => names[e.key]).join(', ') :
+      entries.filter(e => e.state === 'online').length+' reachable · Results last until you reload.';
+  }
+  async function test(entry) {
+    show(entry,'pending');
+    try {
+      const data = await request(entry.key);
+      const detail = [data.version && 'v'+data.version, data.ms != null && data.ms+' ms',
+        new Date().toLocaleTimeString(), data.hint].filter(Boolean).join(' · ');
+      show(entry,data.state,detail);
+    } catch {
+      show(entry,'error','Could not complete the check. Retry or reload to sign in.');
+    }
+  }
+  async function load() {
+    if (loaded || document.getElementById('system').hidden) return;
+    loaded = true;
+    all.disabled = true;
+    note.textContent = 'Reading saved settings…';
+    try {
+      const data = await request('summary');
+      for (const [key,name] of Object.entries(names)) {
+        const row = add(rows,'div','');
+        add(row,'strong',name);
+        const detail = add(row,'div','');
+        const status = add(detail,'span','');
+        const info = add(detail,'div','');
+        info.className = 'adminHint';
+        const button = add(row,'button','Test');
+        button.type = 'button';
+        button.className = 'btn secondary';
+        button.setAttribute('aria-label','Test '+name);
+        const entry = {key, status, info, button};
+        entries.push(entry);
+        button.onclick = () => test(entry);
+        show(entry,data.services[key]);
+      }
+      for (const [name,configured] of Object.entries(data.sources)) {
+        add(document.getElementById('qdSources'),'div',name+' · '+(configured?'Configured':'Not configured'));
+      }
+      all.onclick = () => entries.filter(e => !e.button.disabled).forEach(test);
+    } catch {
+      note.textContent = 'Unable to read saved settings. Reload and try again.';
+    }
+  }
+  new MutationObserver(load).observe(document.getElementById('system'),{attributes:true,attributeFilter:['hidden']});
+  load();
+})();
