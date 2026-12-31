@@ -183,6 +183,63 @@ with tempfile.TemporaryDirectory() as folder:
     print("Passed backup management, download isolation, time change, offline WAL restore and safety copy")
     print("Passed admin-only backups, verified copy, lock, schedule, retention and failure recovery")
     # Fresh admins can open Home with no global settings or only a personal connection.
+    from app import guidance
+    from unittest.mock import Mock
+    base_guide = "/api/discover/guidance/"
+    assert app.test_client().get(base_guide+"tv/5").status_code == 302
+    assert a.get(base_guide+"other/1").status_code == 400
+    def reply(data):
+        return Mock(status_code=200, json=lambda:data)
+    with patch("app.routes_discover._tmdb_is_configured",return_value=True), patch("requests.get") as get, \
+            patch.dict(os.environ,QD_DTDD_API_KEY=""):
+        guidance._cache.clear()
+        get.return_value = reply({"results":[{"iso_3166_1":"US","release_dates":[
+            {"certification":"PG","descriptors":["language"]}]},{"iso_3166_1":"CA","release_dates":[{"certification":"G"}]}]})
+        assert a.get(base_guide+"movie/55").get_json()["ratings"] == {"PG":["language"]}
+        assert get.call_count == 1
+        with patch.dict(os.environ,QD_DTDD_API_KEY="fixture-secret"):
+            item = dict(id=1,tmdbId=55,itemTypeName="TV",itemTypeId=16)
+            topic = dict(topicName="fixture", yesSum=3,noSum=1,severity=dict(levels=["Low","High"],counts=[1,2]))
+            get.side_effect = [reply({"results":[dict(iso_3166_1="US",rating="TV-14")]}),
+                               reply([item,dict(item,itemTypeName="Movie",id=2,itemTypeId=15)]),
+                               reply(dict(item,topicItemStats=[topic],overview="not for display"))]
+            guide = a.get(base_guide+"tv/55").get_json()
+            assert guide["ratings"] == {"TV-14":[]} and guide["topics"][0]["votes"] == [["Low",1],["High",2]]
+            assert "fixture-secret" not in str(guide) and "not for display" not in str(guide)
+            assert a.get(base_guide+"tv/55").get_json() == guide and get.call_count == 4
+            get.side_effect = [reply([item])]
+            assert not a.get(base_guide+"movie/55").get_json()["topics"]
+            with patch.dict(os.environ,QD_DTDD_API_KEY="changed"):
+                get.side_effect = [reply({})]
+                offline = a.get(base_guide+"tv/55").get_json()
+                assert offline["community"] == "unavailable" and offline["ratings"] == {"TV-14":[]}
+        guidance._cache.clear()
+    print("Passed on-demand guidance, US ratings, exact media matching, vote counts, isolation and outage fallback")
+    key_route = '/api/admin/guidance-key'
+    with patch.dict(os.environ,QD_DTDD_API_KEY=""), patch("requests.get") as probe:
+        existing = guidance.key_path()
+        existing.write_text("fixture-original")
+        def key_call(action, **kwargs):
+            return a.post(key_route,json=dict(action=action,**kwargs))
+        assert b.post(key_route,json=dict(action="status")).status_code == 403
+        response = key_call("status")
+        assert response.json["source"] == "file" and b"fixture-original" not in response.data
+        assert key_call("save",key="").status_code == 400 and existing.read_text()=="fixture-original"
+        probe.return_value = reply([dict(id=15,name="Movie")])
+        assert key_call("test").json["check"] == "accepted"
+        assert probe.call_args.kwargs["headers"]["X-API-KEY"] == "fixture-original"
+        assert not probe.call_args.kwargs["allow_redirects"]
+        probe.return_value.status_code=401
+        assert key_call("test").json["check"] == "rejected"
+        response = key_call("save",key="fixture-replacement")
+        assert b"fixture-replacement" not in response.data and existing.read_text()=="fixture-replacement"
+        assert existing.stat().st_mode & 0o777 == 0o600
+        with patch.dict(os.environ,QD_DTDD_API_KEY="env"):
+            assert key_call("remove",confirm=True).status_code == 409
+        assert key_call("remove").status_code == 400
+        assert key_call("remove",confirm=True).json["source"]=="none"
+        assert not existing.exists()
+    print("Passed guidance key detection, admin restriction, test, replacement, redaction and removal")
     assert a.get('/').status_code == 200
     from app.models_settings import update_user_admin_settings
     with app.app_context():

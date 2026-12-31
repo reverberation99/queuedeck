@@ -2841,3 +2841,12 @@ def _items_response(extra_page=None):
                     pass
         except Exception:
             pass
+
+
+@bp.get("/api/discover/guidance/<media>/<int:tid>")
+@login_required
+def title_guidance(media, tid):
+    from .guidance import lookup
+    if media not in ("movie", "tv") or not 0 < tid < 2**31:
+        return jsonify(ok=False), 400
+    return jsonify(lookup(media, tid))

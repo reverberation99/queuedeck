@@ -947,3 +947,33 @@ def backup_actions():
         return jsonify(ok=False), 409
     except Exception:
         return jsonify(ok=False), 503
+
+
+@bp.post("/api/admin/guidance-key")
+@login_required
+def guidance_key():
+    from .guidance import credentials, change_key, test_key
+    if not is_admin():
+        return jsonify(ok=False), 403
+    body = request.get_json(silent=True)
+    try:
+        source, key = credentials()
+        check = None
+        if body == {"action": "test"} and key:
+            check = test_key(key)
+        elif body == {"action": "status"}:
+            pass
+        elif source == "environment":
+            return jsonify(ok=False), 409
+        elif body == {"action": "remove", "confirm": True}:
+            change_key(None)
+        elif isinstance(body, dict) and set(body) == {"action","key"} and body["action"] == "save":
+            value = body["key"]
+            if not isinstance(value,str) or not 1 <= len(value) <= 512 or not all(33 <= ord(c) <= 126 for c in value):
+                return jsonify(ok=False), 400
+            change_key(value)
+        else:
+            return jsonify(ok=False), 400
+        return jsonify(ok=True, source=credentials()[0], check=check)
+    except (OSError, UnicodeError):
+        return jsonify(ok=False), 503

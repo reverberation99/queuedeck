@@ -170,6 +170,20 @@
 </div>
 <div id="sources" data-panel hidden inert><h1 tabindex="-1">Integrations</h1>
 <p>Shared by all users. Manage personal media servers under <a href="/admin/users">Users</a>.</p>        <div class="miniCard">
+          <div class="miniCardTitle">Parental guidance</div>
+          <p>Discover uses TMDb for US ratings. Add a Does the Dog Die? key for community reports. <a href="https://www.doesthedogdie.com/profile" target="_blank" rel="noopener noreferrer">Get a key</a></p>
+          <div class="adminField" id="guideSettings">
+            <label for="guideSecret">Does the Dog Die? API key</label>
+            <input type="password" autocomplete="new-password" id="guideSecret" maxlength="512" disabled placeholder="Checking configuration…">
+            <div class="feedToolbar">
+              <button type="button" class="btn" id="guideSave" disabled>Save key</button>
+              <button type="button" class="btn secondary" id="guideTest" disabled>Test saved key</button>
+              <button type="button" class="btn secondary" id="guideRemove" disabled>Remove key</button>
+            </div>
+            <div class="adminHint" role="status" id="guideState"></div>
+          </div>
+        </div>
+        <div class="miniCard">
           <div class="miniCardTitle">Discover Providers</div>
           <div class="miniCardSub">Global provider settings for the Discover page.</div>
 
@@ -405,5 +419,6 @@
 
 <script src="/static/v2/integration_health.js?v=2"></script>
 <script src="/static/v2/backups.js?v=4"></script>
+<script src="/static/v2/guide_settings.js"></script>
 </body>
 </html>
