@@ -5,9 +5,11 @@ A self-hosted dashboard for Jellyfin, Sonarr, Radarr and Seerr. Pick up the next
 [Docker Hub](https://hub.docker.com/r/reverberation99/queuedeck) · [Stable branch](https://github.com/reverberation99/queuedeck/tree/main) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/reverberation99/queuedeck/issues)
 
 > [!IMPORTANT]
-> **QueueDeck 2.2 release candidate** · The quick start below installs stable 2.0.0. Once published, test `reverberation99/queuedeck:2.2.0-rc.5` with separate data and a separate signing key. Upgrades from 2.0 require signing in again.
+> **QueueDeck 2.2.0** · Back up your database, signing key and Compose file before upgrading. Keep your current data mount and signing key. Users upgrading from 2.0 will need to sign in again.
 
 ## New in 2.2
+
+- **Shared settings** stay intact when admins save personal preferences. If a release candidate previously cleared Discover credentials or feeds, restore those values from a backup or re-enter them in Admin Settings.
 
 - **Watchlist** lets you switch between a calendar and a list of upcoming airings.
 - **Review / Rate** opens directly. Rate a title to move to the next unrated item. You can still recommend the title you just rated.
@@ -130,7 +132,7 @@ Save the following as `compose.yaml` in that directory or copy [compose.producti
 ```yaml
 services:
   queuedeck:
-    image: reverberation99/queuedeck:2.0.0
+    image: reverberation99/queuedeck:2.2.0
     user: "10001:10001"
     restart: unless-stopped
     cap_drop: [ALL]
@@ -205,7 +207,7 @@ If the proxy runs elsewhere, the example's loopback port will be unreachable. Us
 
 ## Upgrading
 
-The sample Compose file is for a new installation. Keep your working Compose project, port, signing key and data mount when upgrading. For an existing 2.0 release candidate, change only the image reference. Replacing the container briefly interrupts access.
+The sample Compose file is for a new installation. Keep your working Compose project, port, signing key and data mount when upgrading. For an existing 2.x installation, change only the image reference. Replacing the container briefly interrupts access.
 
 The sample sets `user: "10001:10001"`. The image itself has no default non-root user. Pulling a new tag alone does not change ownership or apply the example's security settings. If moving from a root-run 1.x installation, test permissions on a private copy of your data first. Remove any obsolete Docker socket mount.
 
@@ -213,7 +215,7 @@ With `SESSION_COOKIE_SECURE=1`, sign in over HTTPS. Direct HTTP on a LAN address
 
 1. Record the running image and the host directory or volume mounted at `/data`. Keep your current Compose configuration and signing key.
 2. Make a consistent SQLite backup using the SQLite backup API, or stop QueueDeck before copying the whole data directory. Verify the backup before proceeding.
-3. Test the candidate with a separate copy of the database on another port. Never run two instances against the same live SQLite file. Test accounts can still change real playback and request data.
+3. Test the upgrade with a separate copy of the database on another port. Never run two instances against the same live SQLite file. Test accounts can still change real playback and request data.
 4. For the non-root configuration above, UID and GID `10001` need write access to the database **and its directory**. Check this on the copy first, especially when upgrading from a root-run 1.x installation.
 5. Check `/health` for the version and `/healthz` for database readiness. Verify sign-in, preferences, integrations and RSS before switching users over. Retain the previous image and backup until you have verified the upgrade.
 

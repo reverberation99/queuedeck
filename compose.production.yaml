@@ -1,6 +1,6 @@
 services:
   queuedeck:
-    image: reverberation99/queuedeck:2.0.0
+    image: reverberation99/queuedeck:2.2.0
     user: "10001:10001"
     restart: unless-stopped
     cap_drop: [ALL]

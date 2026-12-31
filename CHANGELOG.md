@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.2.0
+
+### Highlights since 2.0
+
+- QueueDeck selects the calendar API automatically for Sonarr 4 and 5. Calendar entries show the correct episode for each airing, including multiple episodes on the same day. Dashboard rows offer a retry when a provider is unavailable.
+- Switch between calendar and list views on Watchlist. Review / Rate opens directly and lets you recommend a title after rating it.
+- Discover works with Letterboxd independently of Trakt. The source selector hides Trakt when no key is configured. Personal preference saves preserve shared Discover credentials, feeds and ranking settings.
+- Hidden items keep saved titles when a provider removes a title. Preferences, Admin Settings and Users separate personal choices from shared settings and individual connections.
+- Enable Rewind for personal year-end recaps with Jellyfin Playback Reporting. Rewind starts disabled on new installations.
+- QueueDeck checks account and role changes during active sessions, checks write requests and validates redirect destinations.
+
+### Upgrading
+
+Back up your SQLite database, signing key and Compose configuration. Keep the existing data mount and signing key when changing the image to `reverberation99/queuedeck:2.2.0`. Users upgrading from 2.0 will need to sign in again.
+
+If an earlier release candidate cleared shared Discover settings, verify TMDb and Letterboxd in Admin Settings. This release prevents future resets. Previously cleared values must be re-entered or recovered from a backup.
+
+Live calendar checks covered Sonarr 4.0.20.3014 and 5.0.0.3250. Active transfers on Sonarr 5 were tested with simulated data.
+
+## 2.2.0-rc.6
+
+- Preserve omitted settings on partial saves. Allow admins to clear a selected field explicitly. Add regression coverage for personal and shared settings.
+
 ## 2.2.0-rc.5
 
 - Check write requests and rotate form tokens. Restrict administrative actions and validate redirect destinations.
