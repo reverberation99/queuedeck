@@ -129,6 +129,58 @@ with tempfile.TemporaryDirectory() as folder:
         assert store.run(True,day(2,5)) and not first.exists()
         assert len(store.status()['history']) == 2 and copy.exists() and other.read_text()=='preserve'
         assert backup_call('save',config=cfg).status_code == 200
+        from app.recovery import next_run, restore, worker_guard
+        import shutil
+        assert next_run(store.read()) is None
+        dst_cfg = dict(config=cfg|dict(enabled=True,zone="America/Chicago",at="02:30"),last_day="")
+        spring = backup_time.datetime(2026,3,8,7,tzinfo=backup_time.timezone.utc)
+        assert next_run(dst_cfg,spring) == int(spring.timestamp())+3600
+        assert backup_call("verify",name=copy.name).get_json()["ok"]
+        for action in ("verify","delete","download"):
+            assert b.post(backup_url,json=dict(action=action,name=copy.name)).status_code == 403
+            assert backup_call(action,name="../other").status_code == 400
+        downloaded = backup_call("download",name=copy.name)
+        assert downloaded.data == copy.read_bytes() and 'no-store' in downloaded.headers["Cache-Control"]
+        downloaded.close()
+        assert backup_call("delete",name=copy.name).status_code == 400
+        assert backup_call("delete",name=copy.name,confirm=copy.name).get_json()["ok"]
+        assert not copy.exists() and other.exists()
+        with tempfile.TemporaryDirectory() as stage, patch.dict(os.environ,DB_PATH=stage+"/test.sqlite",QD_BACKUP_DIR=stage):
+            demo = Store()
+            shutil.copyfile(store.root/store.status()['history'][0]['name'], demo.db)
+            demo.run()
+            target = demo.status()['history'][0]['name']
+            con = sqlite3.connect(demo.db)
+            con.execute("PRAGMA journal_mode=WAL")
+            con.execute("UPDATE users SET is_active=0 WHERE id=2")
+            con.commit()
+            con.close()
+            with worker_guard(demo):
+                try:
+                    restore(demo,target,"first","temporary-only")
+                    raise AssertionError
+                except BlockingIOError:
+                    pass
+            try:
+                restore(demo,target,"first","wrong")
+                raise AssertionError
+            except ValueError:
+                pass
+            assert len(demo.status()['history']) == 1
+            safety = restore(demo,target,"first","temporary-only")
+            assert demo.meta.with_suffix(".epoch").exists()
+            for path,active in [(demo.db,1),(demo.root/safety,0)]:
+                con = sqlite3.connect(path)
+                assert con.execute("SELECT is_active FROM users WHERE id=2").fetchone()[0] == active
+                con.close()
+            (demo.root/target).write_bytes(b'bad')
+            try:
+                restore(demo,target,"first","temporary-only")
+                raise AssertionError
+            except sqlite3.DatabaseError:
+                pass
+            assert len(demo.status()['history']) == 2
+    print("Passed backup management, download isolation, time change, offline WAL restore and safety copy")
     print("Passed admin-only backups, verified copy, lock, schedule, retention and failure recovery")
     # Fresh admins can open Home with no global settings or only a personal connection.
     assert a.get('/').status_code == 200

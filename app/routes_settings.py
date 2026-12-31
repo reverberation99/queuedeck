@@ -913,12 +913,28 @@ def storage_health():
 @login_required
 def backup_actions():
     from .backups import Store, Busy, valid
+    from .recovery import manage, next_run
+    from flask import send_file
     if not is_admin():
         return jsonify(ok=False), 403
     body = request.get_json(silent=True)
     store = Store()
     try:
-        if body == {"action": "manual"}:
+        if isinstance(body, dict) and body.get("action") in ("download", "delete", "verify"):
+            action = body["action"]
+            required = {"action","name","confirm"} if action == "delete" else {"action","name"}
+            if set(body) != required or (action == "delete" and body["confirm"] != body["name"]):
+                return jsonify(ok=False), 400
+            try:
+                handle = manage(store, action, body["name"])
+            except (ValueError, FileNotFoundError):
+                return jsonify(ok=False), 400
+            if action == "download":
+                return send_file(handle, mimetype="application/octet-stream", as_attachment=True,
+                                 download_name=body["name"], conditional=False, etag=False)
+            if action == "verify":
+                return jsonify(ok=True)
+        elif body == {"action": "manual"}:
             store.run()
         elif isinstance(body, dict) and set(body) == {"action", "config"} and body["action"] == "save":
             if not valid(body["config"]):
@@ -926,7 +942,7 @@ def backup_actions():
             store.save(body["config"])
         elif body != {"action": "status"}:
             return jsonify(ok=False), 400
-        return jsonify(ok=True, **store.status())
+        return jsonify(ok=True, next_run=next_run(store.read()), **store.status())
     except Busy:
         return jsonify(ok=False), 409
     except Exception:

@@ -6,3 +6,8 @@
 #qbHistory details{margin:8px 0;overflow-wrap:anywhere}
 #qbHistory summary{cursor:pointer;color:#83eedb}
 #control #qbHealth{display:inline-block;margin:10px 0;font-size:14px}
+.qbActions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.qbActions button:nth-child(3){color:#ffa698}
+#qbHistory [role=status]{color:#dddff3;line-height:1.6}
+#qbHistory summary{margin-bottom:10px}
+#control #qbNext{color:#83eedb}

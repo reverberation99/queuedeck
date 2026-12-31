@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/static/v2/deck.css">
 <link rel="stylesheet" href="/static/v2/control.css">
 <link rel="stylesheet" href="/static/v2/integration_health.css?v=3">
-<link rel="stylesheet" href="/static/v2/backups.css">
+<link rel="stylesheet" href="/static/v2/backups.css?v=4">
 </head>
   <body class="q2 admin_settings signed">
 {% include '_deck.html' %}
@@ -102,7 +102,7 @@
   <section class="miniCard">
     <div class="qdTools"><strong id="qbLatest">Loading backup history…</strong>
       <button class="btn" id="qbNow" type="button" disabled>Back up now</button></div>
-    <p id="qbPath"></p>
+    <p id="qbPath"></p><p id="qbNext"></p>
     <div id="qbMessage" role="status"></div>
   </section>
   <section class="miniCard">
@@ -110,9 +110,11 @@
     <label><input id="qbEnabled" type="checkbox" disabled> Back up automatically</label>
     <div class="qbFields">
       <label>Daily at<input type="time" id="qbAt" required disabled></label>
-      <label>Time zone<input id="qbZone" type="text" maxlength="64" required disabled></label>
+      <label>Time zone<input list="qbZones" id="qbZone" type="text" maxlength="64" required disabled></label>
       <label>Scheduled copies to keep<input type="number" id="qbKeep" min="1" max="90" required disabled></label>
     </div>
+    <datalist id="qbZones"></datalist>
+    <button class="btn secondary" type="button" id="qbBrowser">Use browser time zone</button>
     <p>Use UTC or a zone like America/Chicago. If today’s time has passed, enabling runs a backup within a minute. Older scheduled copies rotate after a successful daily backup. Manual copies stay until you remove them.</p>
     <button class="btn secondary" id="qbSave" type="button" disabled>Save schedule</button>
     <span id="qbSaved" role="status"></span>
@@ -120,6 +122,7 @@
   <section class="miniCard">
     <div class="qdTools"><strong>Backup history</strong><button class="btn secondary" type="button" id="qbRefresh">Refresh</button></div>
     <p>Times use your browser’s time zone. Each snapshot is checked when created.</p>
+    <p>Downloads contain unencrypted credentials. Keep them private. Restore requires terminal access with QueueDeck stopped.</p>
     <div id="qbHistory"></div>
   </section>
 </div>
@@ -401,6 +404,6 @@
 <script src="/static/v2/admin_settings4.js?v=control1"></script>
 
 <script src="/static/v2/integration_health.js?v=2"></script>
-<script src="/static/v2/backups.js"></script>
+<script src="/static/v2/backups.js?v=4"></script>
 </body>
 </html>

@@ -152,6 +152,7 @@ def _session_stamp(row):
     # A password reset invalidates existing browser sessions. Never copy the
     # stored password hash itself into a signed, readable browser cookie.
     payload = f"qd-session-v1:{row['id']}:{row['password_hash']}".encode()
+    payload += current_app.config.get("SESSION_EPOCH", "").encode()
     return hmac.digest(current_app.secret_key.encode(), payload, "sha256").hex()
 
 
