@@ -22,6 +22,28 @@ with tempfile.TemporaryDirectory() as folder:
     for uid, client in enumerate((a, b), 1):
         assert client.post('/login', data=dict(username=('first','second')[uid-1],
                                               password='temporary-only')).status_code == 302
+    # Reproduce the admin's normal Preferences save with only personal fields.
+    shared = dict(tmdb_api_key="fixture", tmdb_bearer_token="token", trakt_client_id="client",
+                  letterboxd_rss_url="legacy", letterboxd_rss_urls="feed",
+                  discover_weight_tmdb="1.27", discover_title_overrides="override")
+    assert a.post("/settings/api", json=shared).json["ok"]
+    with app.app_context():
+        before = [tuple(r) for r in get_db().execute("SELECT * FROM app_settings ORDER BY key")]
+    assert a.post("/settings/api", json=dict(limit_continue_watching=16)).json["ok"]
+    assert b.post("/settings/api", json=dict(tmdb_api_key="")).json["ok"]
+    with app.app_context():
+        assert before == [tuple(r) for r in get_db().execute("SELECT * FROM app_settings ORDER BY key")], "Preferences changed Discover settings"
+    assert a.post("/settings/api", json=dict(trakt_client_id="")).json["ok"]
+    saved = a.get("/settings/api").json
+    shared["trakt_client_id"] = ""
+    assert all(saved[k] == v for k,v in shared.items())
+    assert int(saved["limit_continue_watching"]) == 16
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM app_settings")
+        db.execute("DELETE FROM user_settings")
+        db.commit()
+    print("Passed admin preference preservation, viewer isolation and explicit clearing")
     # Fresh admins can open Home with no global settings or only a personal connection.
     assert a.get('/').status_code == 200
     from app.models_settings import update_user_admin_settings

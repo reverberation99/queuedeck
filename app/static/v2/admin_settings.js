@@ -578,12 +578,7 @@
           ta.value = merged.join("\n");
 
           if (autoLines.length || reviewLines.length){
-            const payload = {};
-            for (const id of fields){
-              const el = document.getElementById(id);
-              if (!el) continue;
-              payload[id] = el.value;
-            }
+            const payload = {discover_title_overrides: ta.value};
 
             const saveResp = await fetch("/settings/api", {
               method: "POST",
@@ -925,9 +920,9 @@
 
           const submitted = snapshot();
           const payload = {};
-          fields.forEach(k => {
-            const el = document.getElementById(k);
-            payload[k] = el ? String(el.value || "").trim() : "";
+          const before = JSON.parse(savedFields);
+          JSON.parse(submitted).forEach((value, index) => {
+            if (value !== before[index]) payload[fields[index]] = value.trim();
           });
 
           const r = await fetch("/settings/api", {
