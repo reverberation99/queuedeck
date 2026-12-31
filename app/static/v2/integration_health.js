@@ -38,7 +38,7 @@
     show(entry,'pending');
     try {
       const data = await request(entry.key);
-      const detail = [data.version && 'v'+data.version, data.ms != null && data.ms+' ms',
+      const detail = [data.calendar, data.version && 'v'+data.version, data.ms != null && data.ms+' ms',
         new Date().toLocaleTimeString(), data.hint].filter(Boolean).join(' · ');
       show(entry,data.state,detail);
     } catch {
@@ -78,4 +78,69 @@
   }
   new MutationObserver(load).observe(document.getElementById('system'),{attributes:true,attributeFilter:['hidden']});
   load();
+})();
+
+(() => {
+  const panel = document.getElementById('system');
+  const field = id => document.getElementById('qh'+id);
+  const run = field('Run');
+  const result = field('Result');
+  let started;
+  function bytes(n) {
+    const units = ['B','KiB','MiB','GiB','TiB'];
+    let i = 0;
+    while (n >= 1024 && i < units.length-1) { n /= 1024; i++; }
+    return Number(n.toFixed(1))+' '+units[i];
+  }
+  function tick() {
+    if (started == null || panel.hidden || document.hidden) return;
+    const s = Math.floor((performance.now()-started)/1000);
+    field('Age').textContent = s < 60 ? s+'s' :
+      (s >= 86400 ? Math.floor(s/86400)+'d ' : '')+Math.floor(s/3600)%24+'h '+Math.floor(s/60)%60+'m';
+  }
+  async function fetchHealth(action) {
+    const response = await fetch('/api/admin/storage-health', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action}),
+      redirect:'error', cache:'no-store', signal:AbortSignal.timeout(16000)
+    });
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (!data.ok) throw Error();
+    return data;
+  }
+  async function overview() {
+    if (panel.hidden) return;
+    try {
+      const data = await fetchHealth('overview');
+      started = performance.now()-data.uptime*1000;
+      tick();
+      field('Size').textContent = bytes(data.size);
+      field('Disk').textContent = data.path+' · '+bytes(data.free)+' free on database volume';
+    } catch {
+      started = null;
+      field('Age').textContent = field('Size').textContent = '—';
+      field('Disk').textContent = 'Storage details unavailable. Reopen System health to retry.';
+    }
+  }
+  run.onclick = async () => {
+    run.disabled = true;
+    delete result.dataset.ok;
+    result.textContent = 'Checking…';
+    try {
+      const data = await fetchHealth('check');
+      if (typeof data.clean !== 'boolean') throw Error();
+      result.dataset.ok = String(data.clean);
+      result.textContent = data.clean ? 'Healthy' : 'Issues found';
+      run.textContent = 'Check again';
+      overview();
+    } catch {
+      result.textContent = 'Check unavailable';
+      run.textContent = 'Retry check';
+    } finally {
+      run.disabled = false;
+    }
+  };
+  new MutationObserver(overview).observe(panel,{attributes:true,attributeFilter:['hidden']});
+  setInterval(tick,1000);
+  overview();
 })();

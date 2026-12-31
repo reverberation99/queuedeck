@@ -42,6 +42,47 @@ with tempfile.TemporaryDirectory() as folder:
         failed = a.post(health_url,json={"service":"sonarr"})
         assert failed.get_json()["state"] == "failed" and b"private-fixture" not in failed.data
     print("Passed admin integration health, saved settings, setup states, timing and redaction")
+    storage_url = "/api/admin/storage-health"
+    def storage(client, action):
+        return client.post(storage_url, json=dict(action=action))
+    assert storage(b,"check").status_code == 403
+    assert storage(a,"other").status_code == 400
+    assert a.post(storage_url,json=dict(action="check",path="/other")).status_code == 400
+    overview = storage(a,"overview").get_json()
+    assert overview["path"] == os.environ["DB_PATH"] and overview["free"] > 0
+    assert overview["size"] > 0 and overview["uptime"] >= 0
+    assert storage(a,"check").get_json() == dict(ok=True,clean=True)
+    with app.app_context():
+        fixture = get_db()
+        fixture.execute("PRAGMA foreign_keys=OFF")
+        fixture.execute("CREATE TABLE health_fixture (uid INTEGER REFERENCES users(id))")
+        fixture.execute("INSERT INTO health_fixture VALUES (-10)")
+        fixture.commit()
+        assert storage(a,"check").get_json() == dict(ok=True,clean=False)
+        fixture.execute("DROP TABLE health_fixture")
+        fixture.commit()
+        fixture.execute("PRAGMA foreign_keys=ON")
+    assert storage(a,"check").get_json()["clean"]
+    from app.routes_settings import _integrity_lock
+    with _integrity_lock:
+        assert storage(a,"check").status_code == 409
+    with patch("app.routes_settings.get_user_admin_settings",return_value=dict(
+            jellyfin_url="http://fixture.invalid",jellyfin_api_key="private",jellyfin_user="viewer",
+            sonarr_url="http://fixture.invalid",sonarr_api_key="private")), patch("requests.get") as probe:
+        probe.return_value.status_code = 200
+        probe.return_value.json.side_effect = [[{"Name":"viewer"}],{"Version":"10.11.2"},
+                                               [{"Name":"viewer"}], ValueError()]
+        def health(name):
+            return a.post(health_url,json=dict(service=name)).get_json()
+        assert health("jellyfin")["version"] == "10.11.2"
+        assert "headers" not in probe.call_args.kwargs
+        assert health("jellyfin")["state"] == "online"
+        probe.return_value.json.side_effect = None
+        for mode,major,expected in [("auto","5","v5"),("auto","4","v3"),("v3","5","v3")]:
+            probe.return_value.json.return_value = {"version":major+".0"}
+            with patch.dict(os.environ,QD_SONARR_CALENDAR_API=mode):
+                assert expected in health("sonarr")["calendar"]
+    print("Passed storage overview, SQLite check, admin guard, Jellyfin fallback and calendar preference")
     # Fresh admins can open Home with no global settings or only a personal connection.
     assert a.get('/').status_code == 200
     from app.models_settings import update_user_admin_settings

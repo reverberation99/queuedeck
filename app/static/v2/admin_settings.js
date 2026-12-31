@@ -16,17 +16,6 @@
         return `${mins}m`;
       }
 
-      function adminPrettyState(status, running){
-        const s = String(status || "").trim();
-        if (s) return s;
-        return running ? "running" : "stopped";
-      }
-
-      function adminPrettyHealth(healthStatus){
-        const s = String(healthStatus || "").trim();
-        return s || "n/a";
-      }
-
       function formatAdminBytes(bytes){
         const n = Number(bytes || 0);
         if (!Number.isFinite(n) || n <= 0) return "0 B";
@@ -41,101 +30,53 @@
       }
 
       async function loadAdminSystemUsage(){
-        const cpuText = document.getElementById("adminCpuText");
-        const memText = document.getElementById("adminMemText");
-        const diskText = document.getElementById("adminDiskText");
-        const cpuBar = document.getElementById("adminCpuBar");
-        const memBar = document.getElementById("adminMemBar");
-        const diskBar = document.getElementById("adminDiskBar");
-        const status = document.getElementById("adminSystemUsageStatus");
         const btn = document.getElementById("refreshAdminSystemUsageBtn");
+        if (!btn || btn.disabled) return;
+        const status = document.getElementById("adminSystemUsageStatus");
         const help = document.getElementById("adminSystemUsageHelp");
-
-        const containerName = document.getElementById("adminContainerName");
-        const containerState = document.getElementById("adminContainerState");
-        const containerHealth = document.getElementById("adminContainerHealth");
-        const containerRestarts = document.getElementById("adminContainerRestarts");
-        const containerImage = document.getElementById("adminContainerImage");
-        const containerUptime = document.getElementById("adminContainerUptime");
-
-        if (!cpuText || !memText || !diskText || !cpuBar || !memBar || !diskBar) return;
-
-        if (btn) btn.disabled = true;
-        if (help){
-          help.style.display = "none";
-          help.textContent = "";
-        }
-        if (status) status.textContent = "Loading...";
-
-        try{
-          const r = await fetch("/api/admin/system-usage", { cache: "no-store", credentials: "same-origin" });
-          const j = await r.json().catch(() => ({}));
-
-          if (!r.ok || !j.ok){
-            throw new Error(j.error || ("HTTP " + r.status));
+        const list = document.getElementById("qhContainer");
+        const cpu = document.getElementById("adminCpuText");
+        const memory = document.getElementById("adminMemText");
+        btn.disabled = true;
+        try {
+          const r = await fetch("/api/admin/system-usage", {cache:"no-store", credentials:"same-origin", signal:AbortSignal.timeout(12000)});
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          if (!data.ok) throw Error();
+          cpu.textContent = data.cpu_percent == null ? "Unavailable" : Number(data.cpu_percent).toFixed(2)+"%";
+          memory.textContent = data.mem_used == null ? "Unavailable" : formatAdminBytes(data.mem_used)
+            + (data.mem_limit > 0 ? " of "+formatAdminBytes(data.mem_limit) : "");
+          const items = [];
+          function detail(label, value){
+            if (value == null || value === "" || value === "--" || value === "n/a") return;
+            const term = document.createElement("dt");
+            const description = document.createElement("dd");
+            term.textContent = label;
+            description.textContent = String(value);
+            items.push(term, description);
           }
-
-          const cpu = Number(j.cpu_percent || 0);
-          const memUsed = Number(j.mem_used || 0);
-          const memLimit = Number(j.mem_limit || 0);
-          const memPct = Number(j.mem_percent || 0);
-          const sizeRw = Number(j.size_rw || 0);
-          const sizeRootFs = Number(j.size_root_fs || 0);
-          const appSize = Number(j.app_size || 0);
-          const dataSize = Number(j.data_size || 0);
-
-          cpuText.textContent = j.cpu_percent == null ? "--" : `${cpu.toFixed(2)}%`;
-          memText.textContent = j.mem_used == null ? "--" : !memLimit ? formatAdminBytes(memUsed) : `${formatAdminBytes(memUsed)} / ${formatAdminBytes(memLimit)} (${memPct.toFixed(2)}%)`;
-
-          const storageParts = [];
-          if (j.size_rw != null) storageParts.push(`RW ${formatAdminBytes(sizeRw)}`);
-          if (sizeRootFs > 0) storageParts.push(`RootFS ${formatAdminBytes(sizeRootFs)}`);
-          if (appSize > 0) storageParts.push(`/app ${formatAdminBytes(appSize)}`);
-          if (dataSize > 0) storageParts.push(`/data ${formatAdminBytes(dataSize)}`);
-          diskText.textContent = storageParts.join(" • ") || "--";
-
-          cpuBar.style.width = `${Math.max(0, Math.min(100, cpu))}%`;
-          memBar.style.width = `${Math.max(0, Math.min(100, memPct))}%`;
-
-          let storagePct = 0;
-          if (sizeRootFs > 0 && sizeRw > 0){
-            storagePct = (sizeRw / sizeRootFs) * 100;
+          detail("Container", data.container_name || data.container_id);
+          detail("State", data.status);
+          detail("Docker health", data.health_status);
+          detail("Restarts", data.restart_count);
+          detail("Image", data.image);
+          if (data.started_at && data.running !== false) detail("Container uptime", formatAdminDurationFromIso(data.started_at));
+          else detail("Last stopped", data.finished_at);
+          for (const [key,label] of [["app_size","Application files"],["data_size","Data directory (includes database)"],
+              ["size_rw","Writable layer"],["size_root_fs","Root filesystem"]]){
+            if (data[key] != null) detail(label,formatAdminBytes(data[key]));
           }
-          diskBar.style.width = `${Math.max(0, Math.min(100, storagePct))}%`;
-
-          if (containerName) containerName.textContent = j.container_name || j.container_id || "--";
-          if (containerState) containerState.textContent = adminPrettyState(j.status, j.running);
-          if (containerHealth) containerHealth.textContent = adminPrettyHealth(j.health_status);
-          if (containerRestarts) containerRestarts.textContent = String(j.restart_count ?? "--");
-          if (containerImage) containerImage.textContent = j.image || "--";
-
-          if (containerUptime){
-            if (j.started_at){
-              containerUptime.textContent = `Up for ${formatAdminDurationFromIso(j.started_at)}`;
-            } else if (j.finished_at){
-              containerUptime.textContent = `Last stopped: ${j.finished_at}`;
-            } else {
-              containerUptime.textContent = "--";
-            }
-          }
-
-          if (help){
-            help.style.display = "none";
-            help.textContent = "";
-          }
-          if (status) status.textContent = `Updated ${new Date().toLocaleTimeString()}.`;
-        }catch(e){
-          if (help){
-            help.style.display = "";
-            if (String(e.message || e).includes("docker_socket_not_mounted")){
-              help.textContent = "Container stats are disabled in the isolated development environment.";
-            } else {
-              help.textContent = "Container stats are temporarily unavailable. Try Refresh Usage in a moment.";
-            }
-          }
-          if (status) status.textContent = `Load failed: ${e.message || e}`;
-        }finally{
-          if (btn) btn.disabled = false;
+          list.replaceChildren(...items);
+          help.hidden = true;
+          status.textContent = "Updated "+new Date().toLocaleTimeString();
+        } catch {
+          list.replaceChildren();
+          cpu.textContent = memory.textContent = "Unavailable";
+          help.textContent = "Resource readings unavailable. Retrying automatically.";
+          help.hidden = false;
+          status.textContent = "Refresh failed";
+        } finally {
+          btn.disabled = false;
         }
       }
 

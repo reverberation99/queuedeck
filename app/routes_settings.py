@@ -1,3 +1,6 @@
+from time import monotonic as _health_clock
+from threading import Lock
+import os
 from app.diagnostics import public_error
 import requests
 import secrets
@@ -824,12 +827,31 @@ def integration_health():
         return jsonify(state=state(args))
     start = monotonic()
     result = probes[service](*args)
+    if service == "jellyfin" and result.get("ok"):
+        # Optional metadata must never turn a successful user check into a failure.
+        try:
+            response = requests.get(_norm_base(args[0]) + "/System/Info/Public",
+                                    timeout=2, allow_redirects=False)
+            if response.status_code == 200:
+                result["version"] = response.json().get("Version")
+        except (requests.RequestException, ValueError, AttributeError):
+            pass
     elapsed = round((monotonic() - start) * 1000)
     version = str(result.get("version") or "")
     if not re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,6}){1,4}", version):
         version = ""
     if result.get("ok") and (service in ("jellyfin", "seerr") or version):
-        return jsonify(state="online", ms=elapsed, version=version)
+        calendar = ""
+        if service == "sonarr":
+            mode = os.getenv("QD_SONARR_CALENDAR_API", "auto").strip().lower()
+            if mode == "auto":
+                preferred = "v5" if version.startswith("5.") else "v3"
+                calendar = f"Calendar {preferred} (auto)"
+            elif mode in ("v3", "v5"):
+                calendar = f"Calendar {mode} (override)"
+            else:
+                calendar = "Invalid calendar setting"
+        return jsonify(state="online", ms=elapsed, version=version, calendar=calendar)
     error = result.get("error", "")
     hint = "Check the service URL and saved settings."
     if error in ("Provider returned HTTP 401", "Provider returned HTTP 403"):
@@ -841,3 +863,47 @@ def integration_health():
     elif result.get("ok"):
         hint = "The service replied without a recognized version."
     return jsonify(state="failed", ms=elapsed, hint=hint)
+
+
+_worker_started = _health_clock()
+_integrity_lock = Lock()
+
+
+@bp.post("/api/admin/storage-health")
+@login_required
+def storage_health():
+    """Inspect the current SQLite database without accepting a client path."""
+    import shutil
+    import sqlite3
+    from pathlib import Path
+    from contextlib import closing
+
+    if not is_admin():
+        return jsonify(ok=False), 403
+    body = request.get_json(silent=True)
+    if body not in ({"action": "overview"}, {"action": "check"}):
+        return jsonify(ok=False), 400
+    try:
+        filename = get_db().execute("PRAGMA database_list").fetchone()[2]
+        if not filename:
+            return jsonify(ok=False), 503
+        path = Path(filename)
+        if body["action"] == "overview":
+            return jsonify(ok=True, path=filename, size=path.stat().st_size,
+                           free=shutil.disk_usage(path.parent).free,
+                           uptime=int(_health_clock() - _worker_started))
+        if not _integrity_lock.acquire(blocking=False):
+            return jsonify(ok=False), 409
+        try:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+                deadline = _health_clock() + 10
+                db.set_progress_handler(lambda: int(_health_clock() > deadline), 5000)
+                db.execute("BEGIN")
+                clean = db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                if clean:
+                    clean = db.execute("PRAGMA foreign_key_check").fetchone() is None
+                return jsonify(ok=True, clean=clean)
+        finally:
+            _integrity_lock.release()
+    except (OSError, sqlite3.Error, ValueError):
+        return jsonify(ok=False), 503

@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/static/v2/admin_settings.css">
 <link rel="stylesheet" href="/static/v2/deck.css">
 <link rel="stylesheet" href="/static/v2/control.css">
-<link rel="stylesheet" href="/static/v2/integration_health.css">
+<link rel="stylesheet" href="/static/v2/integration_health.css?v=3">
 </head>
   <body class="q2 admin_settings signed">
 {% include '_deck.html' %}
@@ -94,6 +94,32 @@
           </section>
 </div>
 <div id="system" data-panel hidden><h1 tabindex="-1">System health</h1>
+        <section class="miniCard" id="qdOverview" aria-labelledby="qdOverviewTitle">
+          <div class="miniCardTitle" id="qdOverviewTitle">System overview</div>
+          <div class="qdMetrics">
+            <div>QueueDeck<strong>{{ app_version }}</strong></div>
+            <div>Worker uptime<strong id="qhAge">—</strong></div>
+            <div>Database file<strong id="qhSize">—</strong></div>
+            <div>SQLite integrity<strong id="qhResult" role="status">Not checked</strong></div>
+          </div>
+          <div class="qdTools">
+            <div class="adminHint" id="qhDisk"></div>
+            <button type="button" class="btn secondary" id="qhRun">Check integrity</button>
+          </div>
+          <div class="qhUsage">
+            <div>Container CPU <strong id="adminCpuText">—</strong></div>
+            <div>Memory <strong id="adminMemText">—</strong></div>
+          </div>
+          <div id="adminSystemUsageHelp" class="adminHint" hidden></div>
+          <details>
+            <summary>Container details</summary>
+            <dl id="qhContainer"></dl>
+            <div class="qdTools">
+              <button class="btn secondary" type="button" id="refreshAdminSystemUsageBtn">Refresh usage</button>
+              <span id="adminSystemUsageStatus" class="adminHint">Waiting to load…</span>
+            </div>
+          </details>
+        </section>
         <section class="miniCard" id="qdChecks" aria-labelledby="qdCheckTitle">
           <div class="healthTop">
             <div class="miniCardTitle" id="qdCheckTitle">Integration health</div>
@@ -106,76 +132,7 @@
             <div id="qdSources"></div>
           </details>
         </section>
-        <div class="miniCard" id="adminSystemUsageCard" style="margin-bottom:16px;">
-          <div class="miniCardTitle">System Usage<span class="miniHelpTip" title="Local CPU, memory and storage measurements. Some Docker details are unavailable without a daemon connection.">?</span></div>
-          <div class="miniCardSub">Live Docker container stats for QueueDeck.</div>
-          <div id="adminSystemUsageHelp" class="adminHint" style="display:none; margin-bottom:14px;"></div>
 
-
-          <div style="display:grid; gap:12px;">
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:4px;">
-              <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
-                <div class="adminHint">Container</div>
-                <div id="adminContainerName" style="margin-top:4px; font-weight:800;">--</div>
-              </div>
-              <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
-                <div class="adminHint">State</div>
-                <div id="adminContainerState" style="margin-top:4px; font-weight:800;">--</div>
-              </div>
-              <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
-                <div class="adminHint">Health</div>
-                <div id="adminContainerHealth" style="margin-top:4px; font-weight:800;">--</div>
-              </div>
-              <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
-                <div class="adminHint">Restarts</div>
-                <div id="adminContainerRestarts" style="margin-top:4px; font-weight:800;">--</div>
-              </div>
-              <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
-                <div class="adminHint">Version</div>
-                <div id="adminAppVersion" style="margin-top:4px; font-weight:800;">{{ app_version }}</div>
-              </div>
-              <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); grid-column:1 / -1;">
-                <div class="adminHint">Image / Uptime</div>
-                <div id="adminContainerImage" style="margin-top:4px; font-weight:800;">--</div>
-                <div id="adminContainerUptime" style="margin-top:6px; font-size:12px; color:rgba(255,255,255,.68);">--</div>
-              </div>
-            </div>
-            <div>
-              <div style="display:flex; justify-content:space-between; gap:12px; margin-bottom:6px;">
-                <span>Container CPU</span>
-                <strong id="adminCpuText">--</strong>
-              </div>
-              <div style="height:10px; border-radius:999px; background:rgba(255,255,255,.08); overflow:hidden;">
-                <div id="adminCpuBar" style="height:100%; width:0%; background:linear-gradient(90deg, rgba(88,166,255,.95), rgba(124,92,255,.95));"></div>
-              </div>
-            </div>
-
-            <div>
-              <div style="display:flex; justify-content:space-between; gap:12px; margin-bottom:6px;">
-                <span>Container Memory</span>
-                <strong id="adminMemText">--</strong>
-              </div>
-              <div style="height:10px; border-radius:999px; background:rgba(255,255,255,.08); overflow:hidden;">
-                <div id="adminMemBar" style="height:100%; width:0%; background:linear-gradient(90deg, rgba(78,201,176,.95), rgba(88,166,255,.95));"></div>
-              </div>
-            </div>
-
-            <div>
-              <div style="display:flex; justify-content:space-between; gap:12px; margin-bottom:6px;">
-                <span>Container Storage</span>
-                <strong id="adminDiskText">--</strong>
-              </div>
-              <div style="height:10px; border-radius:999px; background:rgba(255,255,255,.08); overflow:hidden;">
-                <div id="adminDiskBar" style="height:100%; width:0%; background:linear-gradient(90deg, rgba(255,184,108,.95), rgba(255,121,198,.95));"></div>
-              </div>
-            </div>
-          </div>
-
-          <div style="margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <button class="btn secondary" type="button" id="refreshAdminSystemUsageBtn">Refresh Usage</button>
-            <span id="adminSystemUsageStatus" class="adminHint">Waiting to load…</span>
-          </div>
-        </div>
 </div>
 <div id="sources" data-panel hidden inert><h1 tabindex="-1">Integrations</h1>
 <p>Shared by all users. Manage personal media servers under <a href="/admin/users">Users</a>.</p>        <div class="miniCard">
@@ -399,7 +356,7 @@
 <button class="btn secondary" id="reloadBtn">Discard</button>
 <button class="btn" id="saveBtn">Save changes</button></div>
 </footer></main>
-    <script src="/static/v2/admin_settings.js?v=control1"></script>
+    <script src="/static/v2/admin_settings.js?v=health23"></script>
   
 <script src="/static/v2/admin_settings2.js?v=control1"></script>
 
@@ -412,6 +369,6 @@
 
 <script src="/static/v2/admin_settings4.js?v=control1"></script>
 
-<script src="/static/v2/integration_health.js"></script>
+<script src="/static/v2/integration_health.js?v=2"></script>
 </body>
 </html>

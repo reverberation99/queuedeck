@@ -12,3 +12,17 @@
  #qdCheckRows>div{grid-template-columns:1fr auto;gap:4px 10px}
  #qdCheckRows button{grid-area:1/2/3/3}
 }
+#qdOverview{margin-bottom:16px}
+.qdMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px;margin:16px 0}
+.qdMetrics>div{background:#8189d00d;border:1px solid #ffffff1c;border-radius:14px;padding:14px;color:#bbc1db;font-size:13px}
+.qdMetrics strong{display:block;font-size:17px;color:#f0f2ff;margin-top:6px;font-variant-numeric:tabular-nums}
+#qhResult[data-ok=true]{color:#75edd9}
+#qhResult[data-ok=false]{color:#ffce87}
+.qdTools{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#control .qdTools button{white-space:nowrap}
+.qhUsage{display:flex;flex-wrap:wrap;gap:6px 26px;border-top:1px solid #ffffff1c;padding:14px 0;margin-top:14px;color:#bdc5da;font-size:14px}
+.qhUsage strong{margin-left:6px;color:#f0f2ff;font-variant-numeric:tabular-nums}
+#qdOverview summary{cursor:pointer;color:#75edd9}
+#qhContainer{display:grid;grid-template-columns:minmax(95px,32%) 1fr;gap:8px 16px;font-size:14px}
+#qhContainer dt{color:#bdc5da}
+#qhContainer dd{margin:0;overflow-wrap:anywhere}
