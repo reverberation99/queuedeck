@@ -71,6 +71,7 @@
       }
 
       ta.value = [...existingLines, ...dedupedNew].join("\n");
+      ta.dispatchEvent(new Event("input", {bubbles:true}));
       if (status) status.textContent = `Added ${dedupedNew.length} suggestion(s). Review and click Save.`;
     }catch(e){
       if (status) status.textContent = "Generate failed: " + String(e?.message || e);

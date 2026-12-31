@@ -170,6 +170,9 @@
       function setStatus(text, kind){
         statusBox.className = "status" + (kind ? (" " + kind) : "");
         statusBox.textContent = text;
+        actions.hidden = !text && changes.hidden;
+        clearTimeout(setStatus.timer);
+        if (kind === 'ok' && text) setStatus.timer = setTimeout(() => setStatus('', ''), 4000);
       }
 
       function ensureDiscoverWarmUi(){
@@ -838,6 +841,7 @@
           row.remove();
           renderLetterboxdFeedsEmptyState();
           syncLetterboxdFeedsHiddenField();
+          markChanges();
         });
 
         return row;
@@ -882,6 +886,7 @@
           const r = await fetch("/settings/api", { credentials:"same-origin" });
           const data = await r.json();
 
+          if (!r.ok || !data || !('discover_weight_tmdb' in data)) throw Error('Settings unavailable');
           fields.forEach(k => {
             const el = document.getElementById(k);
             if (!el) return;
@@ -901,8 +906,9 @@
 
           renderLetterboxdFeedsEditor();
           bindSliderValues();
-          setStatus("Admin settings loaded.", "ok");
-          await loadLoginAudit();
+          savedFields = snapshot();
+          panels.forEach(p => p.inert = false);
+          setStatus('', '');
         }catch(e){
           console.error(e);
           setStatus("Failed to load admin settings.", "bad");
@@ -910,9 +916,14 @@
       }
 
       async function save(){
+        if (!savedFields || saving) return;
+        saving = saveButton.disabled = true;
+        document.getElementById('reloadBtn').disabled = true;
+        setStatus('Saving shared settings…','warn');
         try{
           syncLetterboxdFeedsHiddenField();
 
+          const submitted = snapshot();
           const payload = {};
           fields.forEach(k => {
             const el = document.getElementById(k);
@@ -931,15 +942,21 @@
             throw new Error(data.error || ("HTTP " + r.status));
           }
 
+          savedFields = submitted;
+          markChanges();
           await startDiscoverWarmFromAdmin();
         }catch(e){
           console.error(e);
           setStatus("Failed to save admin settings.", "bad");
+        }finally{
+          saving = saveButton.disabled = false;
+          document.getElementById('reloadBtn').disabled = false;
+          markChanges();
         }
       }
 
       document.getElementById("saveBtn").addEventListener("click", save);
-      document.getElementById("reloadBtn").addEventListener("click", load);
+      document.getElementById("reloadBtn").addEventListener("click", () => { changes.hidden = true; location.reload(); });
 
       const refreshLoginAuditBtn = document.getElementById("refreshLoginAuditBtn");
       const clearLoginAuditBtn = document.getElementById("clearLoginAuditBtn");
@@ -980,8 +997,38 @@
       if (refreshAdminSystemUsageBtn){
         refreshAdminSystemUsageBtn.addEventListener("click", loadAdminSystemUsage);
       }
-      loadAdminSystemUsage();
-      setInterval(() => { if(!document.hidden && !document.getElementById("adminSystemUsageStatus")?.textContent.includes("docker_socket_not_mounted")) loadAdminSystemUsage() }, 5000);
-
+      const control = document.getElementById('control');
+      const actions = document.getElementById('adminActions');
+      const changes = document.getElementById('changes');
+      const saveButton = document.getElementById('saveBtn');
+      const panels = [...control.querySelectorAll('[data-panel]')];
+      let savedFields, saving = false;
+      function snapshot(){
+        return JSON.stringify(fields.map(id => document.getElementById(id).value));
+      }
+      function markChanges(){
+        if (!savedFields) return;
+        changes.hidden = snapshot() === savedFields;
+        actions.hidden = changes.hidden && !statusBox.textContent && !saving;
+      }
+      function navigateAdmin(){
+        const page = panels.find(p => '#'+p.id === location.hash);
+        for (const panel of panels) panel.hidden = panel !== page;
+        document.getElementById('overview').hidden = !!page;
+        document.getElementById('backAdmin').hidden = !page;
+        (page || document.getElementById('overview')).querySelector('h1').focus({preventScroll:true});
+        window.scrollTo(0,0);
+        if (page?.id === 'system') loadAdminSystemUsage();
+        if (page?.id === 'security') loadLoginAudit();
+      }
+      window.addEventListener('hashchange', navigateAdmin);
+      window.addEventListener('beforeunload', e => {
+        if (!changes.hidden) { e.preventDefault(); e.returnValue = ''; }
+      });
+      control.addEventListener('input',markChanges);
+      control.addEventListener('change',markChanges);
+      navigateAdmin();
+      setInterval(() => {
+        if (!document.hidden && !document.getElementById('system').hidden) loadAdminSystemUsage();
+      },5000);
       load();
-    

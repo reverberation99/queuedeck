@@ -1,0 +1,38 @@
+#control{max-width:980px;margin:28px auto 70px;line-height:1.5;overflow-wrap:anywhere}
+#control *{min-width:0;box-sizing:border-box}
+#control [hidden]{display:none!important}
+#control h1{font-size:clamp(25px,3vw,34px);letter-spacing:-.04em;margin:6px 0;outline:none}
+#control small{font-size:11px;letter-spacing:.15em;font-weight:800;color:#75edd9}
+#control p,#control nav span{color:#bec3da;margin:4px 0 16px;font-size:15px}
+#control a{color:#84ede1;text-decoration:none}
+#control nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:16px;margin-top:26px}
+#control :is(nav a,details,footer){border-radius:18px;background:#171928;border:1px solid #34364f;padding:20px;color:#f5f6ff}
+#control nav a{display:flex;flex-direction:column;align-items:start;position:relative}
+#control nav a:after{content:'›';position:absolute;right:22px;top:17px;font-size:26px;color:#aeafd1}
+#control nav a:hover,#control details[open]{background:#20213a;border-color:#8170de}
+#control svg{width:44px;height:44px;padding:10px;border-radius:14px;fill:none;stroke:#c8baff;stroke-width:1.8;background:#39305b;margin-bottom:16px}
+#control nav a:nth-child(even) svg{background:#183b42;stroke:#79ebdf}
+#control nav strong{font-size:19px}
+#control nav em{color:#a8afcc;font:500 13px system-ui;margin-top:auto}
+#control details{margin:12px 0}
+#control summary{font-size:17px;cursor:pointer;font-weight:650}
+#control details p{margin-top:10px}
+#control .secretRow{display:flex;gap:10px}
+#control .revealBtn{flex:none;white-space:nowrap;min-width:5.5em}
+#control footer{position:sticky;bottom:10px;z-index:6;box-shadow:0 10px 28px #0008;padding:14px;margin-top:16px}
+#control #changes{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#control #changes strong{margin-right:auto}
+#control #statusBox:empty{display:none}
+#control :focus-visible:not(h1){outline:2px solid #78ecdf;outline-offset:2px}
+#control .card-head,#control [style*="display:flex"]{flex-wrap:wrap}
+#control .miniCard{overflow-wrap:anywhere}
+#control #discover_title_overrides{width:100%}
+@media(max-width:760px){
+#control :is(.adminSettingsGrid,.feedRow,#userAnimeSafetyList>div){grid-template-columns:1fr!important}
+#control .feedHeader{display:none}
+#control .miniCard{padding:13px;overflow:auto}
+#control nav a{padding:14px 35px 14px 68px}
+#control nav svg{position:absolute;left:13px;top:16px}
+#control nav span{margin-bottom:5px;font-size:14px}
+#control nav{gap:10px}
+}

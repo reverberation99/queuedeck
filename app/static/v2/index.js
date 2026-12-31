@@ -556,20 +556,20 @@ function airsTonight(dateStr){
       STATE.map = j.state || {};
     }
 
-    async function doHide(kind, id){
+    async function doHide(kind, id, display_title){
       await fetchJSON("/api/state/hide", {
         method:"POST",
         headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({kind: kind, item_id: id})
+        body: JSON.stringify({display_title, kind: kind, item_id: id})
       });
       STATE.map[stateKey(kind,id)] = {kind, item_id:id, hidden:true, snooze_until:0};
     }
 
-    async function doSnooze(kind, id, seconds){
+    async function doSnooze(kind, id, seconds, display_title){
       const j = await fetchJSON("/api/state/snooze", {
         method:"POST",
         headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({kind: kind, item_id: id, seconds: seconds})
+        body: JSON.stringify({display_title, kind: kind, item_id: id, seconds: seconds})
       });
       STATE.map[stateKey(kind,id)] = {kind, item_id:id, hidden:false, snooze_until: j.snooze_until || 0};
     }
@@ -1170,6 +1170,24 @@ noopener">Play</a>` : `<span class="btn primary" style="opacity:.55;cursor:defau
 
       car.innerHTML = filtered.map(it => cardHTML(it, mode)).join("");
 
+      if (mode === "sonarr") {
+        const titles = new Map(filtered.map(it => [String(it.episode_id), it]));
+        car.querySelectorAll(".card").forEach(card => {
+          const it = titles.get(card.dataset.sid);
+          if (!it) return;
+          const tag = it.season_number != null && it.episode_number != null
+            ? "S"+String(it.season_number).padStart(2,"0")+"E"+String(it.episode_number).padStart(2,"0") : "";
+          card.qdShowName = it.series;
+          card.qdEpisodeName = [it.series, tag, it.title].filter(Boolean).join(" • ");
+        });
+      }
+      if (mode === "radarr_missing") {
+        const movies = new Map(filtered.map(it => [String(it.item_id || it.id || it.tmdb_id || it.tmdbId), it]));
+        car.querySelectorAll(".card").forEach(card => {
+          const movie = movies.get(card.dataset.sid);
+          if (movie?.title) card.qdMovieName = movie.title + (movie.year ? " ("+movie.year+")" : "");
+        });
+      }
       wireMenus(car);
 
       setTimeout(()=> car.dispatchEvent(new Event("scroll")), 50);
@@ -1210,14 +1228,14 @@ noopener">Play</a>` : `<span class="btn primary" style="opacity:.55;cursor:defau
 
           try{
             if (act === "hide"){
-              await doHide(kind, sid);
+              await doHide(kind, sid, card.qdMovieName || card.qdEpisodeName);
               card.remove();
               closeAllMenus();
               return;
             }
 
             if (act === "hide-episode"){
-              await doHide(kind, sid);
+              await doHide(kind, sid, card.qdMovieName || card.qdEpisodeName);
               card.remove();
               closeAllMenus();
               return;
@@ -1228,7 +1246,7 @@ noopener">Play</a>` : `<span class="btn primary" style="opacity:.55;cursor:defau
               const seriesId = (menu && menu.getAttribute("data-series-hide-id")) || "";
 
               if (seriesKind && seriesId){
-                await doHide(seriesKind, seriesId);
+                await doHide(seriesKind, seriesId, card.qdShowName);
 
                 document.querySelectorAll(".card").forEach(c => {
                   const sid =
@@ -1251,7 +1269,7 @@ noopener">Play</a>` : `<span class="btn primary" style="opacity:.55;cursor:defau
 
             if (act === "snooze"){
               const seconds = Number(mbtn.getAttribute("data-seconds") || "0");
-              await doSnooze(kind, sid, seconds);
+              await doSnooze(kind, sid, seconds, card.qdMovieName || card.qdEpisodeName);
               card.remove();
               closeAllMenus();
               return;

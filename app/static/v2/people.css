@@ -1,0 +1,71 @@
+.people{max-width:960px;margin:28px auto 70px;line-height:1.5;overflow-wrap:anywhere}
+.people *{box-sizing:border-box;min-width:0}
+.people [hidden]{display:none!important}
+.people :is(header,footer,article,.secretRow,.inlineFieldRow,summary){display:flex;align-items:center;gap:12px}
+.people header{justify-content:space-between}
+.people h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.04em;margin:6px 0}
+.people small,.people a,.people [role=status],.people .flash{color:#75edd9;text-decoration:none}
+.people small{font-size:11px;letter-spacing:.15em;font-weight:800}
+.people p,.people .hint,.people .destEmpty{color:#b4b9cf;margin:3px 0 12px;font-size:14px}
+.people .tools{margin:26px 0 10px}
+.people :is(.directory,details,dialog,.bar){background:#171927;color:#f5f6ff;border:1px solid #33364b;border-radius:17px}
+.people :is(article,summary,.inside){padding:18px 22px}
+.people article+dialog+article,.people .inside{border-top:1px solid #303347}
+.people article div,.people summary span:nth-child(2){flex:1}
+.people article a{width:155px;text-align:center;font-size:14px}
+.people :is(article,summary) p{margin:1px 0;font-weight:400}
+.people .badge{border-radius:30px;background:#2b2e46;color:#d1d5ea;padding:6px 11px;font-size:13px;font-weight:600}
+.people .yes{color:#81f1d7;background:#153c38}
+.people .no,.people [role=alert],.people .warn,.people .danger{color:#ffabb1}
+.people .portrait{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:15px;background:linear-gradient(135deg,#544292,#303558);font-weight:800;font-size:20px}
+.people [data-service=sonarr] .portrait{background:#154769}
+.people [data-service=radarr] .portrait{background:#76512b}
+.people [data-service=seerr] .portrait{background:#673957}
+.people :is(button,.primary,input:not([type=checkbox]),textarea,select){font:inherit;font-size:14px;border:1px solid #41455f;background:#25283e;border-radius:10px;padding:10px 14px;color:#f5f6ff}
+.people :is(button,.primary,summary){cursor:pointer;font-weight:650}
+.people button.primary,.people a.primary{background:#6746de;display:inline-block;border-color:#9479ff}
+.people :is(button,a,summary):hover{filter:brightness(1.22)}
+.people button:disabled{opacity:.55;cursor:default}
+.people :focus-visible{outline:2px solid #78ecdf;outline-offset:2px}
+.people dialog{width:min(460px,94vw);padding:24px;max-height:96dvh}
+.people dialog::backdrop{background:#050713ba;backdrop-filter:blur(4px)}
+.people .drawer{margin:auto 0 auto auto;height:100dvh;max-height:100dvh;border-radius:20px 0 0 20px}
+.people :is(label,form){display:block;margin:12px 0 6px}
+.people input[type=checkbox]{accent-color:#8462f8}
+.people :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;background:#0f1120}
+.people input[type=search]{width:52%;max-width:320px}
+.people details{margin:14px 0}
+.people summary{list-style:none}
+.people summary:after{content:'+';margin-left:auto;color:#9fa7c8;font-size:20px}
+.people details[open]>summary:after{content:'−'}
+.people .inside details,.people dialog details{padding:0 14px 12px;background:#121522}
+.people :is(.inside,dialog) summary{padding:12px 0 0}
+.people .hint{margin-top:7px}
+.people .helpDot{display:none}
+.people footer{flex-wrap:wrap;margin-top:22px}
+.people .bar{position:sticky;bottom:8px;padding:14px;background:#1d2034;box-shadow:0 8px 28px #0006}
+.people #feedback{margin-right:auto;color:#90eada;font-size:14px}
+.people .destRow,.people .destHeader{display:grid;grid-template-columns:2fr 3fr 1fr 1fr 44px;gap:7px;margin:8px 0}
+.people #noResults{padding:20px}
+@media(max-width:760px){
+.people :is(article,.inlineFieldRow,summary){flex-wrap:wrap;gap:9px;padding:12px}
+.people .inlineFieldRow{padding:0}
+.people article div,.people summary span:nth-child(2){flex-basis:45%}
+.people article a{margin-right:auto;text-align:left}
+.people .inside{padding:12px}
+.people .bar{position:static}
+.people #feedback{width:100%}
+.people .destRow{grid-template-columns:1fr 1fr}
+.people .destHeader{display:none}
+.people header{flex-wrap:wrap}
+.people .portrait{width:36px;height:36px}
+.people .service>summary{display:grid;grid-template-columns:auto 1fr auto}
+.people .service>summary .badge{grid-column:2;justify-self:start}
+.people .service>summary:after{grid-column:3;grid-row:1}
+}
+
+.people .secretRow .revealBtn {
+  flex: none;
+  white-space: nowrap;
+  min-width: 5.5em;
+}

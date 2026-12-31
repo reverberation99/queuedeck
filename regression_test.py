@@ -557,3 +557,81 @@ with tempfile.TemporaryDirectory() as folder:
                 'http://fixture/base/api/v3/system/status',
                 'http://fixture/base/api/'+expected+'/calendar']
     print('Passed default Sonarr 4 and 5 calendar selection and unavailable status fallback')
+
+    from app import routes_actions as hidden22
+    def hidden_reply(obj, code=200):
+        return Mock(status_code=code, json=lambda:obj)
+    def hidden_titles(client):
+        payload=client.get('/api/state/hidden?enrich=1').get_json()
+        return {r['item_id']:r['title'] for r in payload['hidden']+payload['snoozed']}
+    with patch.object(hidden22,'_sonarr_base_and_key',return_value=('http://sonarr','one')), patch('requests.get') as lookup:
+        for client in (a,b):
+            assert client.post('/api/state/hide',json=dict(kind='sonarr_episode',item_id='42663')).status_code==200
+        ep22=dict(id=42663,seriesId=287,seasonNumber=2026,episodeNumber=19,title='Test episode')
+        lookup.side_effect=[hidden_reply(ep22),hidden_reply({},503)]
+        assert hidden_titles(a)['42663']=='S2026E19 • Test episode'
+        lookup.side_effect=[hidden_reply(ep22),hidden_reply(dict(id=287,title='Fixture'))]
+        assert hidden_titles(a)['42663']=='Fixture • S2026E19 • Test episode'
+        hidden22._ENRICH_CACHE.clear()
+        lookup.side_effect=None
+        lookup.return_value=hidden_reply({},404)
+        assert hidden_titles(a)['42663']=='Fixture • S2026E19 • Test episode'
+        assert hidden_titles(b)['42663']=='Sonarr episode #42663'
+        with patch.object(hidden22,'_sonarr_base_and_key',return_value=('http://other','two')):
+            assert hidden_titles(a)['42663']=='Sonarr episode #42663'
+        assert a.post('/api/state/snooze',json=dict(kind='sonarr_series',item_id='287',seconds=3600,display_title='Saved show')).status_code==200
+        assert hidden_titles(a)['287']=='Saved show'
+        assert a.post('/api/state/unhide',json=dict(kind='sonarr_episode',item_id='42663')).status_code==200
+        assert '42663' not in hidden_titles(a)
+    print('Passed hidden Sonarr partial metadata, retry, saved labels, isolation, snooze and unhide')
+
+    with patch.object(hidden22,'_radarr_base_and_key',return_value=('http://movies','fixture')), \
+         patch.object(discover,'_tmdb_is_configured',return_value=True), patch('requests.get') as movies22:
+        for mid in ['138432','78239','644617']:
+            assert a.post('/api/state/hide',json=dict(kind='radarr_movie',item_id=mid)).status_code==200
+        def movie_lookup(url,**kw):
+            if url=='http://movies/api/v3/movie':
+                return hidden_reply([dict(id=138432,tmdbId=1,title='Wrong'),
+                                     dict(id=7,tmdbId=138432,title='Right',year=2024)])
+            if url.endswith('/78239'):
+                return hidden_reply(dict(id=78239,title='Outside',release_date='1998-01-01'))
+            return hidden_reply({},404)
+        movies22.side_effect=movie_lookup
+        titles22=hidden_titles(a)
+        assert titles22['138432']=='Right (2024)' and titles22['78239']=='Outside (1998)'
+        assert titles22['644617']=='Movie #644617'
+        assert sum(c.args[0]=='http://movies/api/v3/movie' for c in movies22.call_args_list)==1
+        hidden22._ENRICH_CACHE.clear()
+        movies22.side_effect=http22.Timeout()
+        assert hidden_titles(a)['78239']=='Outside (1998)'
+        assert a.post('/api/state/snooze',json=dict(kind='radarr_movie',item_id='77',seconds=120,display_title='Saved Film')).status_code==200
+        assert hidden_titles(a)['77']=='Saved Film'
+    print('Passed Radarr and TMDb ID overlap, catalog reuse, title recovery, timeout and saved movie labels')
+
+    def availability22(mid):
+        rows = a.get('/api/state/hidden?enrich=1').get_json()
+        return next(r for r in rows['hidden']+rows['snoozed'] if r['item_id']==mid)
+    with patch.object(hidden22,'_radarr_base_and_key',return_value=('http://movies','fixture')), \
+         patch.object(hidden22,'_sonarr_base_and_key',return_value=('http://sonarr','one')), \
+         patch.object(discover,'_tmdb_is_configured',return_value=False), patch('requests.get') as provider:
+        provider.return_value=hidden_reply([dict(id=9,tmdbId=78239,title='Outside',year=1998)])
+        assert availability22('78239')['availability']=='present'
+        provider.return_value=hidden_reply([])
+        absent=availability22('78239')
+        assert absent['availability']=='missing' and absent['title']=='Outside (1998)' and not absent['link']
+        provider.return_value=hidden_reply(dict(id=287,title='Saved show'))
+        assert availability22('287')['availability']=='present'
+        provider.return_value=hidden_reply({},404)
+        assert availability22('287')['availability']=='missing'
+        assert availability22('78239')['availability']=='unknown'
+        for status in (401,403,429,503,200):
+            provider.return_value=hidden_reply({},status)
+            assert availability22('287')['availability']=='unknown'
+            assert availability22('78239')['availability']=='unknown'
+        provider.side_effect=http22.Timeout()
+        assert availability22('287')['availability']=='unknown'
+        assert availability22('78239')['availability']=='unknown'
+        provider.side_effect=None
+        provider.return_value=hidden_reply(dict(id=287,title='Saved show'))
+        assert availability22('287')['availability']=='present'
+    print('Passed hidden library removal, saved names, outage protection and restored items')

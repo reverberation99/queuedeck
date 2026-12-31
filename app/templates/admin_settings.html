@@ -12,35 +12,32 @@
 
   <link rel="stylesheet" href="/static/v2/admin_settings.css">
 <link rel="stylesheet" href="/static/v2/deck.css">
+<link rel="stylesheet" href="/static/v2/control.css">
 </head>
   <body class="q2 admin_settings signed">
 {% include '_deck.html' %}
-    <div class="wrap">
-      <div class="topbar">
-        <div class="brand">
-          <div class="logo"><img src="/static/icons/favicon.svg?v=prism1" alt="QueueDeck" /></div>
-          <div>
-            <h1>QueueDeck Admin Settings</h1>
-            <div class="sub">Global integrations and Discover controls. These affect all users.</div>
-          </div>
-        </div>
 
-        <div class="top-links">
-          <a class="btn secondary" href="/admin/rewind">Rewind</a>
-          <a class="btn secondary" href="/admin/users">User Management</a>
-
-          {% set username = (me.username if me and me.username else 'User') %}
-          {% set initial = (username[:1] | upper) %}
-          
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="statusRow">
-          <button class="btn" id="saveBtn" type="button">Save Admin Settings</button>
-          <button class="btn secondary" id="reloadBtn" type="button">Reload</button>
-          <div class="status" id="statusBox">Loading admin settings...</div>
-
+<main id="control">
+<a id="backAdmin" href="#overview" hidden>‹ All admin settings</a>
+<div id="overview">
+<small>ADMINISTRATION</small>
+<h1 tabindex="-1">Admin Settings</h1>
+<p>Manage QueueDeck for everyone. For your own Home layout, visit <a href="/settings">Preferences</a>.</p>
+<nav aria-label="Administration">
+<a href="#sources"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v5m8-5v5M5 9h14v2a7 7 0 0 1-14 0zM12 18v4"/></svg>
+<strong>Integrations</strong><span>Set up shared sources for Discover.</span><em>TMDb · Trakt · Letterboxd</em></a>
+<a href="#discover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z"/></svg>
+<strong>Discover</strong><span>Tune rankings, filters and title matching.</span><em>Recommendations</em></a>
+<a href="/admin/users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-2a8 8 0 0 1 16 0v2M16 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>
+<strong>Users</strong><span>Manage accounts and individual connections.</span><em>Jellyfin · Sonarr · Radarr · Seerr</em></a>
+<a href="#security"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v5q0 7-9 11Q3 18 3 11V6ZM8 12l3 3 5-6"/></svg>
+<strong>Login security</strong><span>Review sign-ins and failed attempts.</span><em>Activity history</em></a>
+<a href="#system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+<strong>System health</strong><span>Check resource use and container status.</span><em>QueueDeck {{ app_version }}</em></a>
+<a href="/admin/rewind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 2 12 11 19ZM22 5 13 12 22 19Z"/></svg>
+<strong>Rewind</strong><span>Manage access to the annual viewing recap.</span><em>Year in review</em></a>
+</nav></div>
+<div id="security" data-panel hidden><h1 tabindex="-1">Login security</h1>
           <section class="miniCard" id="loginSecurityCard" style="margin-top:14px; width:100%; grid-column:1 / -1;">
             <div class="card-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
               <div>
@@ -49,7 +46,7 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center;">
                 <button class="btn secondary" type="button" id="refreshLoginAuditBtn">Refresh</button>
-                <button class="btn secondary" type="button" id="clearLoginAuditBtn">Clear</button>
+                <button class="btn secondary" type="button" id="clearLoginAuditBtn">Clear history</button>
               </div>
             </div>
 
@@ -94,8 +91,8 @@
               </div>
             </div>
           </section>
-        </div>
-
+</div>
+<div id="system" data-panel hidden><h1 tabindex="-1">System health</h1>
         <div class="miniCard" id="adminSystemUsageCard" style="margin-bottom:16px;">
           <div class="miniCardTitle">System Usage<span class="miniHelpTip" title="Local CPU, memory and storage measurements. Some Docker details are unavailable without a daemon connection.">?</span></div>
           <div class="miniCardSub">Live Docker container stats for QueueDeck.</div>
@@ -166,8 +163,9 @@
             <span id="adminSystemUsageStatus" class="adminHint">Waiting to load…</span>
           </div>
         </div>
-
-        <div class="miniCard">
+</div>
+<div id="sources" data-panel hidden inert><h1 tabindex="-1">Integrations</h1>
+<p>Shared by all users. Manage personal media servers under <a href="/admin/users">Users</a>.</p>        <div class="miniCard">
           <div class="miniCardTitle">Discover Providers</div>
           <div class="miniCardSub">Global provider settings for the Discover page.</div>
 
@@ -210,15 +208,13 @@
                 <button class="btn secondary" type="button" id="addLetterboxdFeed">+ Add Feed</button>
               </div>
 
-              <div class="adminHint">Add one feed per row. QueueDeck still saves them in the same <b>Label | URL</b> format behind the scenes.</div>
+              <div class="adminHint">Add one feed per row. Give each feed a short name.</div>
             </div>
           </div>
         </div>
-
-        <div class="miniCard" style="margin-top:16px;">
-          <div class="miniCardTitle">Discover Scoring & Weights</div>
-          <div class="miniCardSub">Global scoring behavior for the Discover aggregate view.</div>
-
+</div>
+<div id="discover" data-panel hidden inert><h1 tabindex="-1">Discover</h1>
+<p>Ranking and title changes apply to everyone. Save when you’re ready.</p><details><summary>Source weights</summary><p>Higher values give a source more influence on rankings.</p>
           <div class="adminSettingsGrid">
             <div class="field">
               <div class="sliderHead">
@@ -276,6 +272,9 @@
               <input id="discover_weight_anilist" type="range" min="0" max="2" step="0.01" value="0.92" />
             </div>
 
+</div></details>
+<details><summary>Multi-source bonuses</summary><p>Boost titles that appear in several sources.</p>
+          <div class="adminSettingsGrid">
             <div class="field">
               <div class="sliderHead">
                 <label for="discover_bonus_2">Bonus 2 Sources</label>
@@ -316,6 +315,9 @@
               <input id="discover_bonus_6" type="range" min="0" max="2" step="0.01" value="0.40" />
             </div>
 
+</div></details>
+<details><summary>Trending and refresh settings</summary><p>Adjust the HOT badge threshold, metadata enrichment and cache lifetime.</p>
+          <div class="adminSettingsGrid">
             <div class="field">
               <div class="sliderHead">
                 <label for="discover_hot_threshold">HOT Threshold</label>
@@ -354,6 +356,9 @@
                 <button type="button" class="btn secondary" id="clearDiscoverCacheBtn">Clear Discover Cache</button>
                 <span id="clearDiscoverCacheStatus" style="font-size:12px; opacity:.75;"></span>
               </div>
+</div>
+</div></details>
+<details><summary>Anime filters</summary><p>Changes here save immediately for each user.</p>
               <div style="margin:14px 0 16px 0; padding:12px; border:1px solid rgba(255,255,255,.10); border-radius:12px; background:rgba(255,255,255,.03);">
                 <div style="font-weight:700; margin-bottom:8px;">Per-User Anime Safety</div>
                 <div style="font-size:12px; opacity:.78; margin-bottom:10px;">Admin-only. Toggle NSFW anime filtering per user.</div>
@@ -363,7 +368,8 @@
                 </div>
                 <div id="userAnimeSafetyList" style="display:grid; gap:8px;"></div>
               </div>
-
+</details>
+<details><summary>Title matching</summary><p>Review suggested matches before saving.</p>
               <label for="discover_title_overrides">Title Override Rules</label>
               <div style="display:flex; gap:10px; align-items:center; margin:8px 0 10px 0;">
                 <button type="button" class="btn secondary" id="generateDiscoverOverridesBtn">Generate Suggestions</button>
@@ -371,24 +377,27 @@
               </div>
               <textarea id="discover_title_overrides" rows="6" placeholder="Original Title | Override Title"></textarea>
               <div class="adminHint">Used when QueueDeck needs help matching items to requestable TMDb entries.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+</details>
+</div>
 
-    <script src="/static/v2/admin_settings.js"></script>
+<footer id="adminActions" hidden>
+<div role="status" id="statusBox">Loading shared settings…</div>
+<div id="changes" hidden><strong>Unsaved shared settings</strong>
+<button class="btn secondary" id="reloadBtn">Discard</button>
+<button class="btn" id="saveBtn">Save changes</button></div>
+</footer></main>
+    <script src="/static/v2/admin_settings.js?v=control1"></script>
   
-<script src="/static/v2/admin_settings2.js"></script>
+<script src="/static/v2/admin_settings2.js?v=control1"></script>
 
 
-<script src="/static/v2/admin_settings3.js"></script>
+<script src="/static/v2/admin_settings3.js?v=control1"></script>
 
 
 
 
 
-<script src="/static/v2/admin_settings4.js"></script>
+<script src="/static/v2/admin_settings4.js?v=control1"></script>
 
 </body>
 </html>

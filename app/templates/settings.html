@@ -12,42 +12,187 @@
 
   <link rel="stylesheet" href="/static/v2/settings.css">
 <link rel="stylesheet" href="/static/v2/deck.css">
+<link rel="stylesheet" href="/static/v2/preferences.css">
 </head>
-
-  <body class="q2 settings signed">
+<body class="q2 settings signed">
 {% include '_deck.html' %}
-    <div class="wrap">
-      <div class="topbar">
-        <div class="brand">
-          <div class="logo"><img src="/static/icons/favicon.svg?v=prism1" alt="QueueDeck" /></div>
-          <div>
-            <h1>QueueDeck Preferences</h1>
-            <div class="sub">Personalize your QueueDeck homepage layout, limits, and behavior.</div>
-          </div>
-        </div>
+<main id="prefs">
+<header><small>MY ACCOUNT</small><h1>Preferences</h1></header>
+<nav aria-label="Preference sections">
+<button data-page="home">Home layout</button>
+<button data-page="behavior">Behavior</button>
+<button data-page="stats">Statistics</button>
+<button data-page="rss">RSS feeds</button>
+<button data-page="security">Security</button>
 
-        <div class="top-links">            {% set username = (me.username if me and me.username else 'User') %}
-          {% set initial = (username[:1] | upper) %}
-          
-        </div>
-      </div>
+</nav>
+<div role="status" id="statusBox">Loading preferences…</div>
+<section id="home" inert>
+  <h2>Choose your Home rows</h2>
+  <p>Drag rows or use the arrows to reorder them. Turn off a row to hide it from Home.</p>
+  <div id="homepageOrderList">
+  <div class="orderItem" data-order-item="sec-cw" data-section-toggle="show_sec_cw" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Continue Watching</strong>
+    <div class="counts"><label>Items <input id="limit_continue_watching" type="number" required inputmode="numeric" min="1" max="120" step="1" value="12" /></label></div>
+    <div class="moves"><button aria-label="Move Continue Watching up">↑</button><button aria-label="Move Continue Watching down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Continue Watching" id="show_sec_cw" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-nextup-tv" data-section-toggle="show_sec_nextup_tv" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Next Up — Television</strong>
+    <div class="counts"><label>Items <input id="limit_nextup_tv" type="number" required inputmode="numeric" min="1" max="120" step="1" value="60" /></label></div>
+    <div class="moves"><button aria-label="Move Next Up — Television up">↑</button><button aria-label="Move Next Up — Television down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Next Up — Television" id="show_sec_nextup_tv" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-sonarr" data-section-toggle="show_sec_sonarr" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Sonarr</strong>
+    <div class="counts"><label>Upcoming <input id="limit_sonarr_upcoming" type="number" required inputmode="numeric" min="1" max="120" step="1" value="60" /></label><label>Missing <input id="limit_sonarr_missing" type="number" required inputmode="numeric" min="1" max="120" step="1" value="60" /></label></div>
+    <div class="moves"><button aria-label="Move Sonarr up">↑</button><button aria-label="Move Sonarr down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Sonarr" id="show_sec_sonarr" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-nextup-anime" data-section-toggle="show_sec_nextup_anime" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Next Up — Anime</strong>
+    <div class="counts"><label>Items <input id="limit_nextup_anime" type="number" required inputmode="numeric" min="1" max="120" step="1" value="60" /></label></div>
+    <div class="moves"><button aria-label="Move Next Up — Anime up">↑</button><button aria-label="Move Next Up — Anime down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Next Up — Anime" id="show_sec_nextup_anime" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-rem" data-section-toggle="show_sec_rem" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Series Remaining</strong>
+    <div class="counts"><label>Items <input id="limit_series_remaining" type="number" required inputmode="numeric" min="1" max="120" step="1" value="30" /></label></div>
+    <div class="moves"><button aria-label="Move Series Remaining up">↑</button><button aria-label="Move Series Remaining down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Series Remaining" id="show_sec_rem" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-latest-tv" data-section-toggle="show_sec_latest_tv" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Latest Unwatched Series</strong>
+    <div class="counts"><label>Items <input id="limit_latest_unwatched_tv" type="number" required inputmode="numeric" min="1" max="120" step="1" value="10" /></label></div>
+    <div class="moves"><button aria-label="Move Latest Unwatched Series up">↑</button><button aria-label="Move Latest Unwatched Series down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Latest Unwatched Series" id="show_sec_latest_tv" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-latest-anime" data-section-toggle="show_sec_latest_anime" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Latest Unwatched Anime</strong>
+    <div class="counts"><label>Items <input id="limit_latest_unwatched_anime" type="number" required inputmode="numeric" min="1" max="120" step="1" value="10" /></label></div>
+    <div class="moves"><button aria-label="Move Latest Unwatched Anime up">↑</button><button aria-label="Move Latest Unwatched Anime down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Latest Unwatched Anime" id="show_sec_latest_anime" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-radarr-recent" data-section-toggle="show_sec_radarr_recent" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Latest Unwatched Movies</strong>
+    <div class="counts"><label>Items <input id="limit_radarr_recent" type="number" required inputmode="numeric" min="1" max="120" step="1" value="10" /></label></div>
+    <div class="moves"><button aria-label="Move Latest Unwatched Movies up">↑</button><button aria-label="Move Latest Unwatched Movies down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Latest Unwatched Movies" id="show_sec_radarr_recent" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-radarr-missing" data-section-toggle="show_sec_radarr_missing" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Radarr</strong>
+    <div class="counts"><label>Upcoming <input id="limit_radarr_upcoming" type="number" required inputmode="numeric" min="1" max="120" step="1" value="15" /></label><label>Missing <input id="limit_radarr_missing" type="number" required inputmode="numeric" min="1" max="120" step="1" value="15" /></label></div>
+    <div class="moves"><button aria-label="Move Radarr up">↑</button><button aria-label="Move Radarr down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Radarr" id="show_sec_radarr_missing" type="checkbox" /></label>
+  </div>
+  <div class="orderItem" data-order-item="sec-my-requests" data-section-toggle="show_sec_my_requests" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Your Recent Requests</strong>
+    <div class="counts"><label>Items <input id="limit_seerr_requests" type="number" required inputmode="numeric" min="1" max="40" step="1" value="10" /></label></div>
+    <div class="moves"><button aria-label="Move Your Recent Requests up">↑</button><button aria-label="Move Your Recent Requests down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Your Recent Requests" id="show_sec_my_requests" type="checkbox" /></label>
+  </div>
+  </div>
+  <p id="emptyHome" hidden>Ask your administrator to connect a service to see its rows here.</p>
+  <button id="resetHome">Reset order and limits</button>
+</section>
+<section id="behavior" hidden inert>
+  <h2>Browsing and downloads</h2>
+  <p>Choose how many results to show per page.</p>
+  <div class="options">
+<label>Discover <input id="limit_discover_results" type="number" required inputmode="numeric" min="6" max="48" step="1" value="24" /></label><label>Downloads <input id="limit_download_activity" type="number" required inputmode="numeric" min="1" max="120" step="1" value="12" /></label>              <label data-section-toggle="show_sec_downloads"><input id="show_sec_downloads" type="checkbox"> Show sidebar download count</label>
+  <label><input id="hide_future_nextup_for_hidden_series" type="checkbox"> Keep hidden series out of Next Up when new episodes arrive</label>
+  </div>
+</section>
+<section id="stats" hidden inert>
+  <h2>Customize Statistics</h2>
+  <p>Choose which sections appear on your Statistics page and in what order.</p>
+  <div id="statsLayoutList">
+  <div class="orderItem" data-stats-item="overview" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Overview</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Overview up">↑</button><button aria-label="Move Overview down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Overview" type="checkbox" data-stats-visible="overview" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="watch_window" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Watch Window</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Watch Window up">↑</button><button aria-label="Move Watch Window down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Watch Window" type="checkbox" data-stats-visible="watch_window" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="watch_activity" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Watch Activity</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Watch Activity up">↑</button><button aria-label="Move Watch Activity down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Watch Activity" type="checkbox" data-stats-visible="watch_activity" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="top_shows" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Top Watched Shows</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Top Watched Shows up">↑</button><button aria-label="Move Top Watched Shows down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Top Watched Shows" type="checkbox" data-stats-visible="top_shows" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="top_genres" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Top Genres</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Top Genres up">↑</button><button aria-label="Move Top Genres down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Top Genres" type="checkbox" data-stats-visible="top_genres" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="top_anime" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Top Watched Anime</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Top Watched Anime up">↑</button><button aria-label="Move Top Watched Anime down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Top Watched Anime" type="checkbox" data-stats-visible="top_anime" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="queue_health" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Queue Health</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Queue Health up">↑</button><button aria-label="Move Queue Health down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Queue Health" type="checkbox" data-stats-visible="queue_health" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="current_activity" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Current Activity</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Current Activity up">↑</button><button aria-label="Move Current Activity down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Current Activity" type="checkbox" data-stats-visible="current_activity" checked /></label>
+  </div>
+  <div class="orderItem" data-stats-item="watch_split" draggable="true">
+    <span class="grip" aria-hidden="true">⠿</span>
+    <strong>Watch Split</strong>
+    <div class="counts"></div>
+    <div class="moves"><button aria-label="Move Watch Split up">↑</button><button aria-label="Move Watch Split down">↓</button></div>
+    <label class="switch"><input role="switch" aria-label="Show Watch Split" type="checkbox" data-stats-visible="watch_split" checked /></label>
+  </div>
+  </div>
+</section>
+<section id="rss" hidden>
+  <h2>Personal RSS feeds</h2>
+  <p>Copy a link into your feed reader. Keep these links private. Regenerating your token invalidates every old link.</p>
+            <div id="rssFeedsList" style="display:grid; gap:10px; margin-top:12px;"></div>
 
-      <div class="card">
-        <div class="section-title">Preferences</div>
-        <div class="section-sub">This page controls homepage behavior and carousel limits only.</div>
-        <div class="accent-line"></div>
-
-        <div class="statusRow">
-          <button class="btn" id="saveBtn" type="button">Save Preferences</button>
-          <button class="btn secondary" id="reloadBtn" type="button">Reload</button>
-          <div class="status" id="statusBox">Loading settings...</div>
-        </div>
-
-        <div class="prefsNote">
-          Service connections, Jellyfin users/libraries, Seerr request user, and API keys are now managed in the admin <b>Connections</b> page for each QueueDeck user.
-        </div>
-
-        <div class="limitsWrap">
+            <div class="statusRow" style="margin-top:12px; margin-bottom:0;">
+              <button class="btn secondary" id="regenRssTokenBtn" type="button">Regenerate Feed Token</button>
+              <div class="status" id="rssStatus">Loading RSS feeds...</div>
+            </div>
+</section>
+<section id="security" hidden>
           <div class="section-title">Account Security</div>
           <div class="section-sub">Change your QueueDeck password.</div>
           <div class="accent-line"></div>
@@ -82,381 +227,10 @@
             <button class="btn" id="changePasswordBtn" type="button">Change Password</button>
             <div class="status" id="pwStatus">Enter your current password and a new password.</div>
           </div>
-        </div>
-
-        <div class="limitsWrap">
-          <div class="section-title">Carousel Limits</div>
-          <div class="section-sub">Higher numbers can slow the page. Safe range is 1–120. Saved with the main <b>Save Preferences</b> button above.</div>
-          <div class="accent-line"></div>
-
-          <div class="grid">
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_continue_watching">Continue Watching</label>
-                <div class="sliderValue" id="val_limit_continue_watching">12</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_continue_watching" type="range" min="1" max="120" step="1" value="12" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_nextup_tv">Next Up — TV</label>
-                <div class="sliderValue" id="val_limit_nextup_tv">60</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_nextup_tv" type="range" min="1" max="120" step="1" value="60" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_nextup_anime">Next Up — Anime</label>
-                <div class="sliderValue" id="val_limit_nextup_anime">60</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_nextup_anime" type="range" min="1" max="120" step="1" value="60" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_series_remaining">Series Remaining</label>
-                <div class="sliderValue" id="val_limit_series_remaining">30</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_series_remaining" type="range" min="1" max="120" step="1" value="30" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_latest_unwatched_tv">Latest Unwatched Series</label>
-                <div class="sliderValue" id="val_limit_latest_unwatched_tv">10</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_latest_unwatched_tv" type="range" min="1" max="120" step="1" value="10" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_latest_unwatched_anime">Latest Unwatched Anime</label>
-                <div class="sliderValue" id="val_limit_latest_unwatched_anime">10</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_latest_unwatched_anime" type="range" min="1" max="120" step="1" value="10" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_radarr_recent">Latest Unwatched Movies</label>
-                <div class="sliderValue" id="val_limit_radarr_recent">10</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_radarr_recent" type="range" min="1" max="120" step="1" value="10" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_radarr_upcoming">Radarr — Upcoming</label>
-                <div class="sliderValue" id="val_limit_radarr_upcoming">15</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_radarr_upcoming" type="range" min="1" max="120" step="1" value="15" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_radarr_missing">Radarr — Missing</label>
-                <div class="sliderValue" id="val_limit_radarr_missing">15</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_radarr_missing" type="range" min="1" max="120" step="1" value="15" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_sonarr_upcoming">Sonarr — Upcoming</label>
-                <div class="sliderValue" id="val_limit_sonarr_upcoming">60</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_sonarr_upcoming" type="range" min="1" max="120" step="1" value="60" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_sonarr_missing">Sonarr — Missing</label>
-                <div class="sliderValue" id="val_limit_sonarr_missing">60</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_sonarr_missing" type="range" min="1" max="120" step="1" value="60" />
-              </div>
-            </div>
-
-            <div class="field" {% if not current_user.is_admin %}hidden{% endif %}>
-              <label data-section-toggle="show_sec_downloads"><input id="show_sec_downloads" type="checkbox"> Show sidebar download count</label>
-              <div class="sliderHead">
-                <label for="limit_download_activity">Downloads per page</label>
-                <div class="sliderValue" id="val_limit_download_activity">12</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_download_activity" type="range" min="1" max="120" step="1" value="12" />
-              </div>
-
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_seerr_requests">Your Recent Requests</label>
-                <div class="sliderValue" id="val_limit_seerr_requests">10</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_seerr_requests" type="range" min="1" max="40" step="1" value="10" />
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="sliderHead">
-                <label for="limit_discover_results">Discover Results Per Page</label>
-                <div class="sliderValue" id="val_limit_discover_results">24</div>
-              </div>
-              <div class="rangeWrap">
-                <input id="limit_discover_results" type="range" min="6" max="48" step="1" value="24" />
-              </div>
-            </div>
-          </div>
-
-
-          <div class="miniCard">
-            <div class="miniCardTitle">Homepage Layout</div>
-            <div class="miniCardSub">Drag homepage sections into the order you want, and uncheck anything you want hidden from your QueueDeck homepage.</div>
-
-            <div class="orderList" id="homepageOrderList">
-              <div class="orderItem" data-order-item="sec-cw" data-section-toggle="show_sec_cw" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Continue Watching</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_cw" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-nextup-tv" data-section-toggle="show_sec_nextup_tv" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Next Up — Television</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_nextup_tv" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-sonarr" data-section-toggle="show_sec_sonarr" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Sonarr Upcoming / Missing</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_sonarr" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-nextup-anime" data-section-toggle="show_sec_nextup_anime" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Next Up — Anime</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_nextup_anime" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-rem" data-section-toggle="show_sec_rem" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Series Remaining</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_rem" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-latest-tv" data-section-toggle="show_sec_latest_tv" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Latest Unwatched Series</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_latest_tv" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-latest-anime" data-section-toggle="show_sec_latest_anime" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Latest Unwatched Anime</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_latest_anime" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-radarr-recent" data-section-toggle="show_sec_radarr_recent" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Latest Unwatched Movies</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_radarr_recent" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-radarr-missing" data-section-toggle="show_sec_radarr_missing" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Radarr Missing</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_radarr_missing" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-order-item="sec-my-requests" data-section-toggle="show_sec_my_requests" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Your Recent Requests</div>
-                <label style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-                  <input id="show_sec_my_requests" type="checkbox" />
-                  <span>Show</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="toggleHint">Only sections available for your configured services and libraries are shown here.</div>
-          </div>
-
-          <div class="miniCard">
-            <div class="miniCardTitle">RSS Feeds</div>
-            <div class="miniCardSub">Use these personal RSS feeds in FreshRSS or any feed reader. Keep the URLs private because they include your feed token.</div>
-
-            <div id="rssFeedsList" style="display:grid; gap:10px; margin-top:12px;"></div>
-
-            <div class="statusRow" style="margin-top:12px; margin-bottom:0;">
-              <button class="btn secondary" id="regenRssTokenBtn" type="button">Regenerate Feed Token</button>
-              <div class="status" id="rssStatus">Loading RSS feeds...</div>
-            </div>
-          </div>
-
-
-          <div class="miniCard">
-            <div class="miniCard">
-            <div class="miniCardTitle">Series Hide Behavior</div>
-            <div class="miniCardSub">Optional behavior for how hidden series affect future Next Up items.</div>
-
-            <div class="toggleGrid">
-              <div class="toggleItem">
-                <input id="hide_future_nextup_for_hidden_series" type="checkbox" />
-                <label for="hide_future_nextup_for_hidden_series">Hidden series also hide future Next Up episodes</label>
-              </div>
-            </div>
-          </div>
-
-          <div class="miniCardTitle">Stats Layout</div>
-            <div class="miniCardSub">Drag stats sections into the order you want them to appear on the Statistics page, and uncheck anything you want hidden.</div>
-
-            <div class="orderList" id="statsLayoutList">
-              <div class="orderItem" data-stats-item="overview" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Overview</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="overview" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="watch_window" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Watch Window</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="watch_window" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="watch_activity" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Watch Activity</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="watch_activity" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="top_shows" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Top Watched Shows</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="top_shows" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="top_genres" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Top Genres</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="top_genres" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="top_anime" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Top Watched Anime</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="top_anime" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="queue_health" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Queue Health</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="queue_health" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="current_activity" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Current Activity</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="current_activity" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-
-              <div class="orderItem" data-stats-item="watch_split" draggable="true">
-                <div class="orderGrip">☰</div>
-                <div class="orderText">Watch Split</div>
-                <label style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" data-stats-visible="watch_split" checked />
-                  <span>Show</span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div class="fineprint">
-            Tip: once this is saved, you can remove most values from <code>docker-compose.yml</code> and keep only DB path / secret stuff.
-          </div>
-        </div>
-      </div>
-    </div>
-
+</section>
     <input id="stats_layout_order" type="hidden" value="" />
     <input id="stats_layout_hidden" type="hidden" value="" />
-
-    <script src="/static/v2/settings.js"></script>
-    
-</body>
-</html>
+<footer hidden><strong>Unsaved changes</strong><button id="reloadBtn">Discard</button><button id="saveBtn">Save changes</button></footer>
+</main>
+<script src="/static/v2/settings.js?v=rc3"></script>
+</body></html>

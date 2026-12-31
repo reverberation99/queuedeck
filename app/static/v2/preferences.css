@@ -1,0 +1,48 @@
+#prefs{max-width:960px;margin:20px auto 60px;color:#f4f4fc;line-height:1.45}
+#prefs [hidden]{display:none!important}
+#prefs small{color:#74ead9;font-weight:800;letter-spacing:.15em}
+#prefs h1{font-size:32px;margin:3px 0 18px;letter-spacing:-.04em}
+#prefs nav,#prefs footer,.moves,.counts{display:flex;align-items:center;gap:6px}
+#prefs nav{flex-wrap:wrap;border-bottom:1px solid #ffffff20;padding-bottom:13px}
+#prefs button{font:inherit;font-weight:600;font-size:14px;background:#222437;color:#dedff3;border:1px solid #ffffff18;padding:10px 15px;border-radius:11px;cursor:pointer}
+#prefs nav button{background:transparent;border-color:transparent}
+#prefs button:hover,#prefs nav [aria-current]{background:#352f58;border-color:#8976e6;color:white}
+#prefs button:disabled{opacity:.35;cursor:default}
+#prefs :focus-visible{outline:2px solid #70eddf;outline-offset:2px}
+#prefs section{margin:18px 0;padding:22px;background:#151625;border:1px solid #ffffff16;border-radius:20px}
+#prefs h2{font-size:21px;margin:0}
+#prefs p{margin:6px 0 18px;color:#b7bad1;font-size:14px}
+#prefs .orderItem{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:14px;padding:13px 0;margin:0;background:none;border:none;border-top:1px solid #ffffff14;border-radius:0;font-size:15px;cursor:auto}
+#prefs .orderItem:has(.switch input:not(:checked)) strong{color:#9396af}
+#prefs .grip{cursor:grab;color:#969ab4;font-size:22px}
+#prefs .moves button{padding:0;width:38px;height:40px;font-size:19px}
+#prefs label{display:flex;align-items:center;gap:8px;margin:0;color:#c3c7df;font-size:14px}
+#prefs input[type=number]{width:68px;min-width:0;background:#0d0f1c;color:white;border:1px solid #41455d;border-radius:9px;font:inherit;padding:9px 5px;text-align:center}
+#prefs input:invalid{border-color:#fa897c}
+#prefs .switch input{appearance:none;width:44px;height:26px;padding:3px;margin:0;border:none;border-radius:30px;background:#484d63;cursor:pointer}
+#prefs .switch input:before{content:"";display:block;background:white;width:20px;height:20px;border-radius:50%}
+#prefs .switch input:checked{background:#66e4d1}
+#prefs .switch input:checked:before{transform:translateX(18px);background:#152434}
+#prefs .options label{padding:14px 0;border-top:1px solid #ffffff15}
+#prefs .options input[type=number],#prefs footer #reloadBtn{margin-left:auto}
+#prefs #resetHome{margin-top:15px}
+#prefs footer{position:sticky;bottom:10px;z-index:10;padding:12px;background:#25253e;border:1px solid #8072d8;border-radius:16px;box-shadow:0 10px 28px #0008;flex-wrap:wrap}
+#prefs #saveBtn,#prefs #changePasswordBtn{background:#6947e8;color:white}
+#prefs #statusBox:not(:empty){margin:12px 0}
+#prefs #rss *{min-width:0;overflow-wrap:anywhere;flex-wrap:wrap}
+@media(max-width:850px){
+#prefs .orderItem{grid-template-columns:minmax(0,1fr) auto auto;gap:9px}
+#prefs .grip,#prefs .counts:empty{display:none}
+#prefs .counts{grid-column:1/-1;grid-row:2;flex-wrap:wrap;gap:12px}
+#prefs section{padding:14px}
+#prefs button{padding:10px;font-size:13px}
+#prefs footer strong{font-size:13px}
+#prefs .moves button{width:40px;height:42px}
+}
+#prefs #statusBox:is(.ok,.bad):not(:empty){position:fixed;bottom:94px;right:16px;max-width:85vw;background:#24263b;padding:12px 18px;border-radius:12px;z-index:20}
+#prefs #statusBox:empty{display:none}
+#prefs #security *{min-width:0;max-width:100%}
+#prefs #security .grid{grid-template-columns:1fr;max-width:520px}
+#prefs #security .statusRow{flex-wrap:wrap}
+#prefs #security .secretRow input{flex:1}
+#prefs .orderItem.dragging{opacity:.5}

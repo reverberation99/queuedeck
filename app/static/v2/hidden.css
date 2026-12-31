@@ -494,3 +494,6 @@ filter: drop-shadow(0 4px 10px rgba(0,0,0,.4));
     }
   }
 
+
+.pill.library-missing { color:#ffd493; border:1px solid #ffbb5259; background:#ffb34814; }
+.pill.library-unknown { color:#c7cde1; border:1px solid #b0bfdf40; background:#9eadd510; }

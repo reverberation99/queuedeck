@@ -69,6 +69,24 @@
       }
     }
 
+    function libraryBadge(row){
+      const provider = row.kind === "radarr_movie" ? "Radarr" :
+        ["sonarr_episode","sonarr_series"].includes(row.kind) ? "Sonarr" : "";
+      if (!provider) return "";
+      if (row.availability === "missing")
+        return `<span class="pill library-missing">No longer in ${provider}</span>`;
+      if (row.availability === "unknown")
+        return `<span class="pill library-unknown">Couldn’t verify with ${provider}</span>`;
+      return "";
+    }
+
+    function formatUpdated(raw){
+      const date = new Date(raw);
+      return Number.isNaN(date.getTime()) ? raw : date.toLocaleString(undefined, {
+        month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit"
+      });
+    }
+
     function matchesSearch(row, q){
       if (!q) return true;
       q = q.toLowerCase();
@@ -111,7 +129,7 @@
         const t = (r.title || r.label || "").trim() || `${r.kind} • ${r.item_id}`;
         const sub = (r.subtitle || "").trim();
 
-        const when = isSnoozed ? `Returns: ${esc(fmtWhen(until))}` : (r.updated_at ? `Updated: ${esc(r.updated_at)}` : "" );
+        const when = isSnoozed ? `Returns: ${esc(fmtWhen(until))}` : (r.updated_at ? `Updated: ${esc(formatUpdated(r.updated_at))}` : "" );
         const link = (r.link || "").trim();
 
         return `
@@ -121,6 +139,7 @@
               ${sub ? `<div class="subtitle">${esc(sub)}</div>` : ``}
               <div class="meta">
                 <span class="pill">${isSnoozed ? "Snoozed" : "Hidden"}</span>
+                ${libraryBadge(r)}
                 <span class="mono">${
                   isStats ? `${esc(r.kind)} • ${esc(r.item_id)}` :
                   r.kind === "radarr_movie" ? "Radarr movie" :

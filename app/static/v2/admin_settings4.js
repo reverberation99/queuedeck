@@ -101,5 +101,5 @@
   }
 
   refreshBtn.addEventListener("click", loadUsers);
-  loadUsers();
+  listBox.closest("details").addEventListener("toggle", function(){ if(this.open) loadUsers(); });
 })();

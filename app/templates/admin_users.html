@@ -1,175 +1,59 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>QueueDeck • User Management</title>
-  <link rel="icon" type="image/svg+xml" href="/static/icons/favicon.svg?v=prism1" />
-
-  
-<link rel="stylesheet" href="/static/v2/admin_users.css">
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QueueDeck • User Management</title>
+<link rel="icon" href="/static/icons/favicon.svg">
 <link rel="stylesheet" href="/static/v2/deck.css">
-</head>
-<body class="q2 admin_users signed">
+<link rel="stylesheet" href="/static/v2/people.css">
+</head><body class="q2 admin_users signed">
 {% include '_deck.html' %}
-  <div class="wrap">
-    <div class="topbar">
-      <div>
-        
-<div class="brandHeader">
-  <div class="logoBox">
-    <img src="/static/icons/favicon.svg?v=prism1" alt="">
-  </div>
-
-  <div class="brandText">
-    <h1>User Management</h1>
-    <div class="sub">
-      Create users, reset passwords, and control admin and active status.
-    </div>
-  </div>
-</div>
-
-        <p class="sub">Create users, reset passwords, and control admin and active status.</p>
-      </div>
-      <div class="top-links">
-        {% set username = (me.username if me and me.username else 'User') %}
-        {% set initial = (username[:1] | upper) %}
-        
-      </div>
-    </div>
-
-    <div class="card">
-      <h2 style="margin-top:0;">Create User</h2>
-
-      {% if error %}
-        <div class="msg err">{{ error }}</div>
-      {% endif %}
-
-      {% if success %}
-        <div class="msg ok">{{ success }}</div>
-      {% endif %}
-
-      <form method="post" action="/admin/users/create">
-        <div class="form-grid">
-          <div class="field">
-            <label for="username">Username</label>
-            <input id="username" type="text" name="username" placeholder="Enter username" required>
-          </div>
-
-          <div class="field">
-            <label for="password">Password</label>
-            <input id="password" type="password" name="password" placeholder="Minimum 8 characters" required>
-          </div>
-
-          <div class="field full">
-            <div class="checks">
-              <label class="check">
-                <input type="checkbox" name="is_admin">
-                <span>Administrator</span>
-              </label>
-
-              <label class="check">
-                <input type="checkbox" name="is_active" checked>
-                <span>Active</span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div style="margin-top:16px;">
-          <button type="submit">Create User</button>
-        </div>
-      </form>
-    </div>
-
-    <div class="card">
-      <h2 style="margin-top:0;">Existing Users</h2>
-
-      <table class="existing-users-table">
-        <thead>
-          <tr>
-            <th>Username</th>
-            <th>Admin</th>
-            <th>Active</th>
-            <th>Created</th>
-            <th>Last Login</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for user in users %}
-          <tr>
-            <td data-label="Username">
-              {{ user["username"] }}
-              {% if me and me.get("user_id") == user["id"] %}
-                <div class="muted">This is you</div>
-              {% endif %}
-            </td>
-
-            <td data-label="Admin">
-              {% if user["is_admin"] %}
-                <span class="pill ok">Yes</span>
-              {% else %}
-                <span class="pill">No</span>
-              {% endif %}
-            </td>
-
-            <td data-label="Active">
-              {% if user["is_active"] %}
-                <span class="pill ok">Active</span>
-              {% else %}
-                <span class="pill off">Inactive</span>
-              {% endif %}
-            </td>
-
-            <td data-label="Created">{{ user["created_at"] or "" }}</td>
-            <td data-label="Last Login">{{ user["last_login_at"] or "Never" }}</td>
-
-            <td data-label="Actions">
-              <div class="row-actions">
-
-                <form class="inline-form" method="post" action="/admin/users/reset-password">
-                  <input type="hidden" name="user_id" value="{{ user['id'] }}">
-                  <input type="password" name="new_password" placeholder="New password" required>
-                  <button type="submit" class="small actionBtn">Reset Password</button>
-                </form>
-
-                <a class="btn small actionBtn" href="/admin/users/{{ user['id'] }}/connections">Connections</a>
-
-                <form class="inline-form" method="post" action="/admin/users/toggle-active">
-                  <input type="hidden" name="user_id" value="{{ user['id'] }}">
-                  {% if me and me.get("user_id") == user["id"] %}
-                    <span class="self-note">You cannot deactivate yourself here</span>
-                  {% else %}
-                    {% if user["is_active"] %}
-                      <button type="submit" class="small warn actionBtn warn">Deactivate</button>
-                    {% else %}
-                      <button type="submit" class="small actionBtn">Activate</button>
-                    {% endif %}
-                  {% endif %}
-                </form>
-
-                <form class="inline-form" method="post" action="/admin/users/toggle-admin">
-                  <input type="hidden" name="user_id" value="{{ user['id'] }}">
-                  {% if me and me.get("user_id") == user["id"] %}
-                    <span class="self-note">You cannot remove your own admin rights here</span>
-                  {% else %}
-                    {% if user["is_admin"] %}
-                      <button type="submit" class="small warn actionBtn warn">Remove Admin</button>
-                    {% else %}
-                      <button type="submit" class="small warn actionBtn warn">Make Admin</button>
-                    {% endif %}
-                  {% endif %}
-                </form>
-
-              </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  
-</body>
-</html>
+<main class="people">
+<small>ADMINISTRATION</small>
+<header><h1>User Management</h1><button class="primary" data-open="create">＋ Add user</button></header>
+<p>Manage access and choose which services each person can use.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if success %}<p role="status">{{ success }}</p>{% endif %}
+<dialog id="create" aria-labelledby="addTitle">
+<header><h2 id="addTitle">Add user</h2><button data-close aria-label="Close">×</button></header>
+<p>Create an account, then choose services. You can also set them up later.</p>
+<form method="post" action="/admin/users/create">
+<label>Username<input name="username" autocomplete="off" required minlength="3" autofocus></label>
+<label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"></label>
+<label><input type="checkbox" name="is_active" checked> Allow sign-in</label>
+<label><input type="checkbox" name="is_admin"> Give administrator access</label>
+<footer><button name="setup" value="connect" class="primary">Create &amp; connect</button><button>Create only</button></footer>
+</form></dialog>
+<header class="tools"><strong>{{ users|length }} accounts</strong><input type="search" placeholder="Find a user" aria-label="Find a user"></header>
+<section class="directory">
+{% for u in users %}
+{% set own = me.get('user_id') == u.id %}
+{% set url = '/admin/users/' ~ u.id ~ '/connections' %}
+<article>
+<span class="portrait">{{ u.username[:1]|upper }}</span>
+<div><strong class="name">{{ u.username }}</strong>{% if own %} · You{% endif %}
+<p>{{ 'Administrator' if u.is_admin else 'Member' }}</p></div>
+<span class="badge {{ 'yes' if u.is_active }}">{{ 'Active' if u.is_active else 'Inactive' }}</span>
+<a href="{{ url }}">{{ counts.get(u.id,0) }} of 4 configured ›</a>
+<button data-open="user{{ u.id }}" aria-label="Manage {{ u.username }}">Manage</button>
+</article>
+<dialog class="drawer" id="user{{ u.id }}" aria-labelledby="name{{ u.id }}">
+<header><h2 id="name{{ u.id }}">{{ u.username }}</h2><button data-close aria-label="Close">×</button></header>
+<p>Created {{ (u.created_at or '—')[:10] }} · Last login {{ (u.last_login_at or 'Never')[:10] }}</p>
+<a class="primary" href="{{ url }}">Manage connections →</a>
+<details><summary>Reset password</summary>
+<form method="post" action="/admin/users/reset-password" data-confirm="Reset this account’s password?">
+<input type="hidden" name="user_id" value="{{ u.id }}">
+<label>New password<input type="password" name="new_password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"></label>
+<button>Reset password</button></form></details>
+<h3>Account access</h3>
+{% if own %}<p>You can’t deactivate yourself or remove your own administrator access.</p>
+{% else %}
+{% for path,label in [('admin','Remove admin access' if u.is_admin else 'Grant admin access'),('active','Deactivate account' if u.is_active else 'Activate account')] %}
+<form method="post" action="/admin/users/toggle-{{ path }}" data-confirm="{{ label }} for {{ u.username }}?">
+<input type="hidden" name="user_id" value="{{ u.id }}"><button class="warn">{{ label }}</button></form>
+{% endfor %}{% endif %}
+</dialog>
+{% endfor %}
+<p id="noResults" hidden>No matching accounts.</p>
+</section>
+</main><script src="/static/v2/people.js"></script></body></html>

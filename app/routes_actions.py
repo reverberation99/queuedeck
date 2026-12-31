@@ -359,7 +359,187 @@ def _fmt_season_episode(s: Optional[int], e: Optional[int]) -> str:
         return ""
     return f"S{int(s):02d}E{int(e):02d}"
 
+def _sonarr_scope():
+    import hashlib
+    from flask import g
+    if not hasattr(g, '_hidden_sonarr'):
+        base, key = _sonarr_base_and_key()
+        scope = hashlib.sha256((base + '\0' + key).encode()).hexdigest()
+        g._hidden_sonarr = (base, key, scope)
+        g._hidden_series = {}
+        g._hidden_deadline = time.monotonic() + 10
+    return g._hidden_sonarr
+
+
+def _hidden_label(kind, item_id, title=None):
+    if kind == 'radarr_movie' and item_id.isdigit():
+        base, key, scope = _movie_scope()
+    elif kind in ('sonarr_series', 'sonarr_episode'):
+        base, key, scope = _sonarr_scope()
+    else:
+        return ''
+    if not base or not key:
+        return ''
+    db = get_db()
+    db.execute("""CREATE TABLE IF NOT EXISTS qd_hidden_labels (
+        user_id INTEGER, scope TEXT, kind TEXT, item_id TEXT, title TEXT NOT NULL,
+        PRIMARY KEY(user_id,scope,kind,item_id))""")
+    args = (_current_user_id(), scope, kind, item_id)
+    if isinstance(title, str) and title.strip():
+        db.execute('INSERT OR REPLACE INTO qd_hidden_labels VALUES (?,?,?,?,?)',
+                   (*args, title.strip()[:500]))
+        db.commit()
+    row = db.execute("""SELECT title FROM qd_hidden_labels
+        WHERE user_id=? AND scope=? AND kind=? AND item_id=?""", args).fetchone()
+    return row[0] if row else ''
+
+
+def _hidden_sonarr(kind, item_id):
+    from flask import g
+    base, key, scope = _sonarr_scope()
+    saved = _hidden_label(kind, item_id)
+    episode = kind == 'sonarr_episode'
+    label = 'Episode' if episode else 'Series'
+    reason = ''
+    availability = 'unknown'
+
+    def lookup(resource, ident):
+        nonlocal reason, availability
+        if not base or not key or not str(ident).isascii() or not str(ident).isdigit():
+            return {}
+        remaining = g._hidden_deadline - time.monotonic()
+        if remaining <= 0:
+            reason = 'Refresh to retry the title lookup'
+            return {}
+        try:
+            r = requests.get(f'{base}/api/v3/{resource}/{ident}', headers={'X-Api-Key': key},
+                             timeout=min(3, remaining), allow_redirects=False)
+            if r.status_code == 404 and resource == label.lower():
+                availability = 'missing'
+            if r.status_code == 200:
+                obj = r.json()
+                if isinstance(obj, dict) and str(obj.get('id', ident)) == str(ident):
+                    return obj
+        except (requests.RequestException, ValueError):
+            pass
+        return {}
+
+    ep = lookup('episode', item_id) if episode else {}
+    sid = str(ep.get('seriesId') or '') if episode else item_id
+    show = ep.get('series')
+    if not isinstance(show, dict) or not show.get('title'):
+        show = g._hidden_series.get(sid) or lookup('series', sid)
+    name = str(show.get('title') or '').strip()
+    if name and sid.isdigit():
+        g._hidden_series[sid] = show
+    ep_title = str(ep.get('title') or '').strip()
+    season, number = ep.get('seasonNumber'), ep.get('episodeNumber')
+    tag = _fmt_season_episode(season, number) if type(season) is int and type(number) is int else ''
+    if episode:
+        title = ' • '.join(filter(None, (name, tag, ep_title)))
+        air = ep.get('airDateUtc') or ep.get('airDate')
+        subtitle = f'Airs: {air}' if air else ''
+    else:
+        title = name + (f" ({show['year']})" if name and show.get('year') else '')
+        subtitle = ' • '.join(str(show[k]) for k in ('status','network') if show.get(k))
+    complete = bool(name and (not episode or tag or ep_title))
+    if not complete:
+        return dict(title=saved or (title if ep_title or name else '') or f'Sonarr {label.lower()} #{item_id}',
+                    subtitle=reason, link='', availability=availability)
+    out = dict(title=title, subtitle=subtitle, availability='present', link=f'{base}/series/{sid}' if sid.isascii() and sid.isdigit() else '')
+    if saved != title:
+        _hidden_label(kind, item_id, title)
+    return out
+
+
+def _movie_scope():
+    import hashlib
+    from flask import g
+    if not hasattr(g, '_hidden_movies'):
+        base, key = _radarr_base_and_key()
+        scope = hashlib.sha256(('radarr\0' + base + '\0' + key).encode()).hexdigest()
+        g._hidden_movies = (base, key, scope)
+        g._movie_deadline = time.monotonic() + 10
+    return g._hidden_movies
+
+
+def _hidden_movie(item_id):
+    from flask import g
+    from .routes_discover import _tmdb_auth_headers, _tmdb_auth_params, _tmdb_is_configured
+    base, key, scope = _movie_scope()
+    saved = _hidden_label('radarr_movie', item_id)
+    fallback = dict(title=saved or f'Movie #{item_id}', subtitle='', link='', availability='unknown')
+    if not base or not key or len(item_id)>12 or not item_id.isascii():
+        return fallback
+
+    if not hasattr(g, '_movie_catalog'):
+        g._movie_catalog = None
+        try:
+            r = requests.get(base+'/api/v3/movie', headers={'X-Api-Key':key},
+                             timeout=5, allow_redirects=False)
+            if r.status_code == 200:
+                rows = r.json()
+                if isinstance(rows, list) and all(isinstance(m, dict) and type(m.get('id')) is int and type(m.get('tmdbId')) is int and m['tmdbId'] > 0 for m in rows):
+                    g._movie_catalog = ({str(m.get('tmdbId')):m for m in rows},
+                                        {str(m.get('id')):m for m in rows})
+        except (requests.RequestException, ValueError):
+            pass
+    if g._movie_catalog is None:
+        return fallback
+    external, internal = g._movie_catalog
+    movie = external.get(item_id)
+    legacy = internal.get(item_id)
+    if movie is None and legacy:
+        legacy_name = str(legacy.get('title') or '').strip()
+        if legacy.get('year'):
+            legacy_name += f" ({legacy['year']})"
+        if saved and saved != legacy_name:
+            return fallback
+        movie = legacy
+    if movie is None:
+        fallback['availability'] = 'missing'
+    elif not movie.get('title'):
+        return fallback
+    if movie is not None and movie.get('title'):
+        title = str(movie['title']).strip()
+        if movie.get('year'):
+            title += f" ({movie['year']})"
+        date = next((movie[k] for k in ('physicalRelease','digitalRelease','inCinemas') if movie.get(k)), '')
+        slug = str(movie.get('titleSlug') or movie.get('id') or '')
+        from urllib.parse import quote
+        out = dict(title=title, availability='present', subtitle=f'Release: {date}' if date else '',
+                   link=base+'/movie/'+quote(slug,safe='') if slug else '')
+    else:
+        if saved or not _tmdb_is_configured():
+            return fallback
+        remaining = g._movie_deadline - time.monotonic()
+        if remaining <= 0:
+            return fallback
+        try:
+            r = requests.get('https://api.themoviedb.org/3/movie/'+item_id,
+                             headers=_tmdb_auth_headers(), params=_tmdb_auth_params(),
+                             timeout=min(3,remaining), allow_redirects=False)
+            if r.status_code != 200:
+                return fallback
+            data = r.json()
+            if not isinstance(data,dict) or str(data.get('id')) != item_id or not data.get('title'):
+                return fallback
+            year = str(data.get('release_date') or '')[:4]
+            title = str(data['title']) + (f' ({year})' if year.isdigit() else '')
+            out = dict(title=title, subtitle='TMDb match', availability='missing',
+                       link='https://www.themoviedb.org/movie/'+item_id)
+        except (requests.RequestException, ValueError):
+            return fallback
+    if saved != title:
+        _hidden_label('radarr_movie', item_id, title)
+    return out
+
+
 def _enrich_row(kind: str, item_id: str) -> Dict[str, str]:
+    if kind == 'radarr_movie' and item_id.isdigit():
+        return _hidden_movie(item_id)
+    if kind in ('sonarr_series', 'sonarr_episode'):
+        return _hidden_sonarr(kind, item_id)
     user_id = _current_user_id()
     cache_key = f"{user_id}:{kind}:{item_id}"
     hit = _cache_get(cache_key)
@@ -409,156 +589,28 @@ def _enrich_row(kind: str, item_id: str) -> Dict[str, str]:
             except Exception:
                 title = f"{kind} • {item_id}"
 
-    elif kind == "sonarr_episode":
-        base, api_key = _sonarr_base_and_key()
-        if base and api_key and item_id:
-            try:
-                r = requests.get(
-                    f"{base}/api/v3/episode/{item_id}",
-                    headers={"X-Api-Key": api_key},
-                    timeout=15,
-                )
-                r.raise_for_status()
-                ep = r.json() or {}
-                ep_title = (ep.get("title") or "").strip()
-                season = ep.get("seasonNumber")
-                number = ep.get("episodeNumber")
-                se = _fmt_season_episode(
-                    season if isinstance(season, int) else None,
-                    number if isinstance(number, int) else None
-                )
-
-                series_title = ""
-                series_id = ep.get("seriesId")
-                if series_id is not None:
-                    rs = requests.get(
-                        f"{base}/api/v3/series/{series_id}",
-                        headers={"X-Api-Key": api_key},
-                        timeout=15,
-                    )
-                    rs.raise_for_status()
-                    s = rs.json() or {}
-                    series_title = (s.get("title") or "").strip()
-                    link = f"{base}/series/{series_id}"
-
-                if series_title and se and ep_title:
-                    title = f"{series_title} • {se} • {ep_title}"
-                elif series_title and se:
-                    title = f"{series_title} • {se}"
-                elif series_title and ep_title:
-                    title = f"{series_title} • {ep_title}"
-                else:
-                    title = ep_title or f"Sonarr Episode ({item_id})"
-
-                air_utc = ep.get("airDateUtc") or ep.get("airDate")
-                if air_utc:
-                    subtitle = f"Airs: {air_utc}"
-
-            except Exception:
-                title = f"sonarr_episode • {item_id}"
-
-    elif kind == "sonarr_series":
-        base, api_key = _sonarr_base_and_key()
-        if base and api_key and item_id:
-            try:
-                r = requests.get(
-                    f"{base}/api/v3/series/{item_id}",
-                    headers={"X-Api-Key": api_key},
-                    timeout=15,
-                )
-                r.raise_for_status()
-                s = r.json() or {}
-
-                series_title = (s.get("title") or "").strip()
-                year = s.get("year")
-                title = f"{series_title} ({year})" if (series_title and isinstance(year, int)) else (series_title or f"Sonarr Series ({item_id})")
-                link = f"{base}/series/{item_id}"
-
-                status = (s.get("status") or "").strip()
-                network = (s.get("network") or "").strip()
-                subtitle = " • ".join([x for x in (status, network) if x])
-
-            except Exception:
-                title = f"sonarr_series • {item_id}"
-
     elif kind == "radarr_movie":
-        # This card may be sourced from:
-        # - a numeric Radarr internal movie id
-        # - a numeric TMDb id
-        # - or a Jellyfin item id (guid-like string)
-        if item_id and str(item_id).isdigit():
-            base, api_key = _radarr_base_and_key()
-            if base and api_key:
-                try:
-                    m = None
+        # Fallback: treat it like a Jellyfin movie item id
+        base, api_key = _jellyfin_base_and_key()
+        if base and api_key and item_id:
+            try:
+                it = _jellyfin_get_item(base, api_key, item_id)
+                name = (it.get("Name") or "").strip()
+                year = it.get("ProductionYear")
 
-                    # Try Radarr internal movie id first
-                    r = requests.get(
-                        f"{base}/api/v3/movie/{item_id}",
-                        headers={"X-Api-Key": api_key},
-                        timeout=15,
-                    )
-                    if r.ok:
-                        maybe = r.json() or {}
-                        if isinstance(maybe, dict) and maybe.get("id"):
-                            m = maybe
+                if name and isinstance(year, int):
+                    title = f"{name} ({year})"
+                else:
+                    title = name or f"Movie ({item_id})"
 
-                    # If not found, try matching item_id as TMDb id against the Radarr movie list
-                    if not m:
-                        r2 = requests.get(
-                            f"{base}/api/v3/movie",
-                            headers={"X-Api-Key": api_key},
-                            timeout=20,
-                        )
-                        if r2.ok:
-                            rows = r2.json() or []
-                            try:
-                                tmdb_id_int = int(item_id)
-                            except Exception:
-                                tmdb_id_int = 0
-                            if isinstance(rows, list) and tmdb_id_int:
-                                m = next((x for x in rows if int(x.get("tmdbId") or 0) == tmdb_id_int), None)
+                play_base = _jellyfin_play_base() or base
+                link = f"{play_base}/web/index.html#!/details?id={item_id}"
 
-                    if m:
-                        t = (m.get("title") or "").strip()
-                        y = m.get("year")
-                        radarr_id = m.get("id")
-                        title = f"{t} ({y})" if (t and isinstance(y, int)) else (t or f"Radarr Movie ({item_id})")
-                        if radarr_id:
-                            link = f"{base}/movie/{radarr_id}"
+                if isinstance(year, int):
+                    subtitle = str(year)
 
-                        for key in ("physicalRelease", "digitalRelease", "inCinemas"):
-                            v = m.get(key)
-                            if v:
-                                subtitle = f"Release: {v}"
-                                break
-                    else:
-                        title = f"Radarr Movie ({item_id})"
-
-                except Exception:
-                    title = f"Radarr Movie ({item_id})"
-        else:
-            # Fallback: treat it like a Jellyfin movie item id
-            base, api_key = _jellyfin_base_and_key()
-            if base and api_key and item_id:
-                try:
-                    it = _jellyfin_get_item(base, api_key, item_id)
-                    name = (it.get("Name") or "").strip()
-                    year = it.get("ProductionYear")
-
-                    if name and isinstance(year, int):
-                        title = f"{name} ({year})"
-                    else:
-                        title = name or f"Movie ({item_id})"
-
-                    play_base = _jellyfin_play_base() or base
-                    link = f"{play_base}/web/index.html#!/details?id={item_id}"
-
-                    if isinstance(year, int):
-                        subtitle = str(year)
-
-                except Exception:
-                    title = f"Movie ({item_id})"
+            except Exception:
+                title = f"Movie ({item_id})"
 
     elif kind == "discover_item":
         try:
@@ -689,6 +741,7 @@ def state_hide():
         return jsonify({"ok": False, "error": "missing_kind_or_item_id"}), 400
 
     _upsert_state(user_id, kind, item_id, hidden=True)
+    _hidden_label(kind, item_id, data.get("display_title"))
     clear_nextup_cache()
     return jsonify({"ok": True})
 
@@ -725,6 +778,7 @@ def state_snooze():
 
     until = _now_ts() + seconds
     _upsert_state(user_id, kind, item_id, snooze_until=until)
+    _hidden_label(kind, item_id, data.get("display_title"))
     return jsonify({"ok": True, "snooze_until": until})
 
 @bp.post("/api/state/unsnooze")

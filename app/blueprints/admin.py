@@ -1,6 +1,8 @@
 from flask import Blueprint, render_template, request
 from werkzeug.security import generate_password_hash
 import sqlite3
+from flask import redirect
+from ..models_settings import _ensure_schema
 
 from ..db import get_db
 from ..utils.auth import admin_required, current_user
@@ -41,9 +43,24 @@ def _get_user(user_id: int):
 
 def _render(error=None, success=None):
     me = current_user() or {}
+    _ensure_schema()
+    configured = {}
+    for row in get_db().execute("""
+        SELECT user_id, key FROM user_admin_settings
+        WHERE trim(value) <> '' AND key IN
+        ('jellyfin_url','jellyfin_api_key','jellyfin_user','sonarr_url','sonarr_api_key',
+         'radarr_url','radarr_api_key','seerr_url','seerr_api_key')
+    """):
+        configured.setdefault(row["user_id"], set()).add(row["key"])
+    counts = {
+        uid: sum({service + "_url", service + "_api_key"} <= keys and
+                 (service != "jellyfin" or "jellyfin_user" in keys)
+                 for service in ("jellyfin", "sonarr", "radarr", "seerr"))
+        for uid, keys in configured.items()
+    }
     return render_template(
         "admin_users.html",
-        users=_all_users(),
+        users=_all_users(), counts=counts,
         error=error,
         success=success,
         me=me,
@@ -79,7 +96,7 @@ def admin_users_create():
         return _render(error="Password must be at least 8 characters.")
 
     try:
-        db.execute(
+        created = db.execute(
             """
             INSERT INTO users (username, password_hash, is_admin, is_active)
             VALUES (?, ?, ?, ?)
@@ -95,6 +112,8 @@ def admin_users_create():
     except sqlite3.IntegrityError:
         return _render(error="That username already exists.")
 
+    if request.form.get("setup") == "connect":
+        return redirect(f"/admin/users/{created.lastrowid}/connections?setup=1", code=303)
     return _render(success=f'User "{username}" created successfully.')
 
 

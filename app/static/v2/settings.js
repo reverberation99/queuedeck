@@ -83,6 +83,8 @@
       function setStatus(text, kind){
         statusBox.className = "status" + (kind ? (" " + kind) : "");
         statusBox.textContent = text;
+        clearTimeout(setStatus.timer);
+        if (kind === 'ok') setStatus.timer = setTimeout(() => statusBox.textContent = '', 3200);
       }
 
       function resetDiscoverDefaults(){
@@ -411,6 +413,7 @@
         const payload = {};
         for (const k of fields){
           const el = document.getElementById(k);
+          if (!el) continue;
           if (k === "letterboxd_rss_urls") {
           payload[k] = el ? String(el.value || "").replace(/\r\n/g,"\n").trim() : "";
         } else {
@@ -719,6 +722,7 @@
         try{
           const r = await fetch("/settings/api", { cache: "no-store" });
           const data = await r.json();
+          if (!r.ok || !data || data.ok === false || !("limit_continue_watching" in data)) throw Error("Reload and try again.");
 
           for (const k of fields){
             const el = document.getElementById(k);
@@ -726,6 +730,9 @@
             const fallback = el.getAttribute("value") || el.min || "1";
             const raw = (data && data[k] !== undefined && data[k] !== null) ? String(data[k]) : "";
             el.value = raw !== "" ? raw : fallback;
+            if (el.type === "number" && !el.validity.valid) {
+              el.value = Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value || fallback)));
+            }
           }
 
           for (const k of checkboxFields){
@@ -764,7 +771,10 @@
 
           paintAllRanges();
           syncDiscoverEnrichScaleLabel();
-          setStatus("Loaded. Edit preferences and click Save.", "ok");
+          baseline = JSON.stringify(getPayload());
+          prefs.querySelectorAll('section[inert]').forEach(s => s.inert = false);
+          refreshEditor();
+          setStatus("", "ok");
         }catch(e){
           console.error(e);
           setStatus("Failed to load settings: " + e.message, "bad");
@@ -772,6 +782,14 @@
       }
 
       async function saveSettings(){
+        if (saving || !baseline) return;
+        const invalid = prefs.querySelector('input:invalid');
+        if (invalid) {
+          selectPage(invalid.closest('section').id);
+          invalid.reportValidity();
+          return;
+        }
+        saving = save.disabled = document.getElementById('reloadBtn').disabled = true;
         setStatus("Saving preferences...", "");
         try{
           const payload = getPayload();
@@ -785,10 +803,14 @@
             throw new Error(data.error || ("HTTP " + r.status));
           }
           paintAllRanges();
+          baseline = JSON.stringify(payload);
+          refreshEditor();
           setStatus("Preferences saved.", "ok");
         }catch(e){
           console.error(e);
-          setStatus("Failed to save preferences: " + e.message, "bad");
+          setStatus("Could not save preferences. Try again.", "bad");
+        }finally{
+          saving = save.disabled = document.getElementById('reloadBtn').disabled = false;
         }
       }
 
@@ -806,8 +828,6 @@
 
       document.getElementById("saveBtn").addEventListener("click", saveSettings);
 
-      loadRssFeeds();
-
       if (regenRssTokenBtn){
         regenRssTokenBtn.addEventListener("click", regenerateRssToken);
       }
@@ -823,7 +843,7 @@
           btn.textContent = isHidden ? "Hide" : "Show";
         });
       });
-      document.getElementById("reloadBtn").addEventListener("click", loadSettings);
+      document.getElementById("reloadBtn").addEventListener("click", () => { bar.hidden = true; location.reload(); });
 
       const discoverResetDefaultsBtn = document.getElementById("discoverResetDefaultsBtn");
       if (discoverResetDefaultsBtn){
@@ -886,6 +906,67 @@
         changePasswordBtn.addEventListener("click", changePassword);
       }
 
+      const prefs = document.getElementById('prefs');
+      const bar = prefs.querySelector('footer');
+      const save = document.getElementById('saveBtn');
+      let baseline, saving = false, rssLoaded = false;
+      function selectPage(id){
+        prefs.querySelectorAll('section').forEach(s => s.hidden = s.id !== id);
+        prefs.querySelectorAll('[data-page]').forEach(b => {
+          if (b.dataset.page === id) b.setAttribute('aria-current','page');
+          else b.removeAttribute('aria-current');
+        });
+        if (id === 'rss' && !rssLoaded) {
+          rssLoaded = true;
+          loadRssFeeds();
+        }
+      }
+      prefs.querySelectorAll('[data-page]').forEach(b => b.onclick = () => selectPage(b.dataset.page));
+      prefs.querySelectorAll('.orderItem').forEach(row => {
+        const title = row.querySelector('strong').textContent;
+        row.querySelectorAll('input[type=number]').forEach(n => {
+          n.setAttribute('aria-label', title + ' ' + n.parentElement.textContent.trim());
+        });
+      });
+      selectPage('home');
+
+      function refreshEditor(){
+        if (!baseline) return;
+        syncStatsLayoutInputs();
+        bar.hidden = JSON.stringify(getPayload()) === baseline;
+        for (const list of [getHomepageOrderListEl(),getStatsLayoutListEl()]){
+          const rows = [...list.children].filter(r => r.style.display !== 'none');
+          rows.forEach((r,i) => {
+            const buttons = r.querySelectorAll('.moves button');
+            buttons[0].disabled = !i;
+            buttons[1].disabled = i === rows.length-1;
+          });
+          if (list.id === 'homepageOrderList') document.getElementById('emptyHome').hidden = !!rows.length;
+        }
+      }
+      prefs.querySelectorAll('.moves button').forEach(b => b.onclick = () => {
+        const row = b.closest('.orderItem');
+        const up = b === b.parentElement.firstElementChild;
+        const next = up ? 'previousElementSibling' : 'nextElementSibling';
+        let other = row[next];
+        while (other && other.style.display === 'none') other = other[next];
+        if (!other) return;
+        if (up) other.before(row);
+        else other.after(row);
+        refreshEditor();
+        (b.disabled ? b.parentElement.querySelector(':enabled') : b)?.focus();
+      });
+      document.getElementById('resetHome').onclick = () => {
+        applyHomepageOrder(homepageOrderDefault);
+        prefs.querySelectorAll('#home .orderItem').forEach(row => {
+          if (row.style.display !== 'none') row.querySelectorAll('input[type=number]').forEach(n => n.value = n.defaultValue);
+        });
+        refreshEditor();
+      };
+      for (const event of ['input','change','dragend']) prefs.addEventListener(event, refreshEditor);
+      window.addEventListener('beforeunload', e => {
+        if (!bar.hidden) { e.preventDefault(); e.returnValue = ''; }
+      });
       loadSettings();
     
     
