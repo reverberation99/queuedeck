@@ -22,6 +22,27 @@ with tempfile.TemporaryDirectory() as folder:
     for uid, client in enumerate((a, b), 1):
         assert client.post('/login', data=dict(username=('first','second')[uid-1],
                                               password='temporary-only')).status_code == 302
+    with app.app_context():
+        db = get_db()
+        original = db.execute("SELECT * FROM app_settings").fetchall()
+        columns = [r[1] for r in db.execute("PRAGMA table_info(app_settings)")]
+    shared = dict(tmdb_api_key="fixture", tmdb_bearer_token="token", trakt_client_id="client",
+                  letterboxd_rss_urls="feed", discover_weight_tmdb="1.27", discover_title_overrides="override")
+    assert a.post("/settings/api", json=shared).json["ok"]
+    assert a.post("/settings/api", json=dict(show_guidance="",limit_continue_watching=16)).json["ok"]
+    assert b.post("/settings/api", json=dict(tmdb_api_key="")).json["ok"]
+    saved = a.get("/settings/api").json
+    assert all(saved[k] == v for k,v in shared.items())
+    assert a.post("/settings/api", json=dict(trakt_client_id="")).json["ok"]
+    saved = a.get("/settings/api").json
+    assert saved["tmdb_api_key"] == "fixture" and saved["trakt_client_id"] == "" and saved["show_guidance"] == ""
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM app_settings")
+        db.executemany("INSERT INTO app_settings VALUES (" + ",".join("?" for _ in columns) + ")",original)
+        db.execute("DELETE FROM user_settings WHERE user_id=1 AND key IN ('show_guidance','limit_continue_watching')")
+        db.commit()
+    print("Passed admin preference saves, partial shared edits, viewer isolation and explicit clearing")
     health_url = "/api/admin/integration-health"
     with patch("app.routes_settings.get_user_admin_settings", return_value={
         "sonarr_url":"http://test.invalid","sonarr_api_key":"private-fixture",
@@ -240,6 +261,17 @@ with tempfile.TemporaryDirectory() as folder:
         assert key_call("remove",confirm=True).json["source"]=="none"
         assert not existing.exists()
     print("Passed guidance key detection, admin restriction, test, replacement, redaction and removal")
+    with patch.dict(os.environ, QD_DTDD_API_KEY="fake-health-key"):
+        status = a.post(health_url, json={"service":"summary"})
+        assert status.json["guidance"] == "ready" and b"fake-health-key" not in status.data
+    marker = b'id="qdGuide"'
+    assert marker in a.get('/').data
+    for enabled in ('', '1'):
+        assert b.post('/settings/api', json=dict(show_guidance=enabled)).status_code == 200
+        for page in ('/', '/discover', '/watchlist'):
+            assert (marker in b.get(page).data) == bool(enabled), page
+        assert marker in a.get('/').data
+    print("Passed guidance visibility, viewer isolation and health key redaction")
     assert a.get('/').status_code == 200
     from app.models_settings import update_user_admin_settings
     with app.app_context():

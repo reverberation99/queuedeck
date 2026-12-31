@@ -111,6 +111,7 @@
       ].filter(Boolean).join("");
 
       const actions = [
+        window.qdGuideButton?.('tv', item.series_tmdb, item.title, item.year),
         item.sonarr_url ? `<a class="miniBtn" href="${escapeHTML(item.sonarr_url)}" target="_blank" rel="noopener">Open Sonarr</a>` : ""
       ].filter(Boolean).join("");
 
@@ -181,6 +182,7 @@
       ].filter(Boolean).join("");
 
       const actions = [
+        window.qdGuideButton?.('movie', item.tmdb_id, item.title, item.year),
         item.radarr_url ? `<a class="miniBtn" href="${escapeHTML(item.radarr_url)}" target="_blank" rel="noopener">Radarr</a>` : "",
         item.tmdb_id ? `<a class="miniBtn tmdbBtn" href="https://www.themoviedb.org/movie/${escapeHTML(item.tmdb_id)}" target="_blank" rel="noopener">TMDB</a>` : ""
       ].filter(Boolean).join("");

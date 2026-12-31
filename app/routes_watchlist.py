@@ -947,6 +947,7 @@ def api_watchlist():
                         "countdown": _countdown(dt),
                         "is_airing_soon": _is_airing_soon(dt),
                         "sonarr_url": url,
+                        "series_tmdb": series.get("tmdbId"),
                     }
                     tv_map[sid] = row
 

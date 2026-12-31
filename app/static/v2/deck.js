@@ -82,7 +82,14 @@
             const b=document.createElement("button");
             b.role="option"; b.textContent=[item.title,item.year,item.media_type?.toUpperCase()].filter(Boolean).join(" · ");
             b.onclick=()=>choose(item.title);
-            hits.append(b);
+            const guide=window.qdGuideButton?.(item.media_type,item.tmdb_id,item.title,item.year,'btn secondary');
+            if(guide){
+              const row=document.createElement('div');
+              row.className='guideHit';
+              row.append(b);
+              row.insertAdjacentHTML('beforeend',guide);
+              hits.append(row);
+            }else hits.append(b);
           }
         }catch{if(id===version)hits.textContent="Search unavailable. Check Seerr settings."}
       },280);
@@ -91,7 +98,7 @@
       if(e.key==="Enter" && e.target===input && input.value.trim().length>=2)choose(input.value.trim());
       if(["ArrowDown","ArrowUp"].includes(e.key)){
         e.preventDefault();
-        const options=[input,...hits.children];
+        const options=[input,...hits.querySelectorAll('button')];
         options[(options.indexOf(e.target)+(e.key==="ArrowDown"?1:-1)+options.length)%options.length].focus();
       }
     };

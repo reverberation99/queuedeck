@@ -2,7 +2,7 @@
   const rows = document.getElementById('qdCheckRows');
   const all = document.getElementById('qdTestAll');
   const note = document.getElementById('qdCheckNote');
-  const names = {jellyfin:'Jellyfin', sonarr:'Sonarr', radarr:'Radarr', seerr:'Seerr'};
+  const names = {jellyfin:'Jellyfin', sonarr:'Sonarr', radarr:'Radarr', seerr:'Seerr', guidance:'Does the Dog Die?'};
   const states = {ready:'Not tested', unset:'Not configured', incomplete:'Setup incomplete',
     online:'Reachable', failed:'Check failed', pending:'Checking…', error:'No result'};
   const entries = [];
@@ -14,6 +14,18 @@
     return node;
   }
   async function request(service) {
+    if (service === 'guidance') {
+      const start = performance.now();
+      const result = await fetch('/api/admin/guidance-key', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'test'}),
+        redirect:'error', cache:'no-store', signal:AbortSignal.timeout(16000)
+      });
+      if (!result.ok) throw Error();
+      const {check} = await result.json();
+      const hint = {accepted:'Key accepted', rejected:'Check the saved key', limited:'Rate limited'};
+      return {state:check === 'accepted' ? 'online' : 'failed',
+        hint:hint[check] || 'Service unavailable', ms:Math.round(performance.now()-start)};
+    }
     const response = await fetch('/api/admin/integration-health', {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({service}),
       redirect:'error', cache:'no-store', signal:AbortSignal.timeout(16000)
@@ -52,6 +64,7 @@
     note.textContent = 'Reading saved settings…';
     try {
       const data = await request('summary');
+      data.services.guidance = data.guidance || 'unset';
       for (const [key,name] of Object.entries(names)) {
         const row = add(rows,'div','');
         add(row,'strong',name);

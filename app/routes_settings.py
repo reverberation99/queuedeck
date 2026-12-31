@@ -27,6 +27,17 @@ def _current_user_id() -> int:
     return int(me.get("user_id") or 0)
 
 
+@bp.app_context_processor
+def _guide_context():
+    def guidance_visible():
+        row = get_db().execute(
+            "SELECT value FROM user_settings WHERE user_id=? AND key='show_guidance'",
+            (_current_user_id(),)
+        ).fetchone()
+        return row is None or row[0] == "1"
+    return {"guidance_visible": guidance_visible}
+
+
 def _user_settings(user_id: int) -> dict[str, str]:
     db = get_db()
     rows = db.execute(
@@ -113,6 +124,7 @@ def _default_user_settings() -> dict[str, str]:
         "limit_discover_results": "24",
         "stats_layout_order": "overview,watch_window,watch_activity,top_shows,top_genres,top_anime,queue_health,current_activity,watch_split",
         "stats_layout_hidden": "",
+        "show_guidance": "1",
         "hide_future_nextup_for_hidden_series": "",
 
         "show_sec_cw": "1",
@@ -540,6 +552,7 @@ def settings_post():
         "limit_discover_results",
         "stats_layout_order",
         "stats_layout_hidden",
+        "show_guidance",
         "hide_future_nextup_for_hidden_series",
 
         "show_sec_cw",
@@ -556,39 +569,44 @@ def settings_post():
         "homepage_section_order",
     ]
     for key in keys_to_save:
-        _save_user_setting(user_id, key, cfg.get(key, ""))
+        if key in payload:
+            _save_user_setting(user_id, key, cfg.get(key, ""))
+
+    # Preferences and Admin Settings share this endpoint. Absence means unchanged.
+    shared_keys = (
+        "tmdb_bearer_token",
+        "tmdb_api_key",
+        "trakt_client_id",
+        "letterboxd_rss_url",
+        "letterboxd_rss_urls",
+        "discover_weight_tmdb",
+        "discover_weight_tmdb_popular",
+        "discover_weight_trakt",
+        "discover_weight_trakt_popular",
+        "discover_weight_letterboxd",
+        "discover_weight_tvmaze",
+        "discover_weight_anilist",
+        "discover_bonus_2",
+        "discover_bonus_3",
+        "discover_bonus_4",
+        "discover_bonus_5",
+        "discover_bonus_6",
+        "discover_hot_threshold",
+        "discover_enrich_scale",
+        "discover_cache_ttl_minutes",
+        "discover_title_overrides",
+    )
+    changed = False
     if _is_admin_user():
-        _save_app_setting("tmdb_bearer_token", payload.get("tmdb_bearer_token", ""))
-        _save_app_setting("tmdb_api_key", payload.get("tmdb_api_key", ""))
-        _save_app_setting("trakt_client_id", payload.get("trakt_client_id", ""))
-        _save_app_setting("letterboxd_rss_url", payload.get("letterboxd_rss_url", ""))
-        _save_app_setting("letterboxd_rss_urls", payload.get("letterboxd_rss_urls", ""))
-        _save_app_setting("discover_weight_tmdb", payload.get("discover_weight_tmdb", "1.0"))
-        _save_app_setting("discover_weight_tmdb_popular", payload.get("discover_weight_tmdb_popular", "0.95"))
-        _save_app_setting("discover_weight_trakt", payload.get("discover_weight_trakt", "1.0"))
-        _save_app_setting("discover_weight_trakt_popular", payload.get("discover_weight_trakt_popular", "0.90"))
-        _save_app_setting("discover_weight_letterboxd", payload.get("discover_weight_letterboxd", "0.58"))
-        _save_app_setting("discover_weight_tvmaze", payload.get("discover_weight_tvmaze", "0.80"))
-        _save_app_setting("discover_weight_anilist", payload.get("discover_weight_anilist", "0.92"))
-        _save_app_setting("discover_bonus_2", payload.get("discover_bonus_2", "0.08"))
-        _save_app_setting("discover_bonus_3", payload.get("discover_bonus_3", "0.18"))
-        _save_app_setting("discover_bonus_4", payload.get("discover_bonus_4", "0.28"))
-        _save_app_setting("discover_bonus_5", payload.get("discover_bonus_5", "0.34"))
-        _save_app_setting("discover_bonus_6", payload.get("discover_bonus_6", "0.40"))
-        _save_app_setting("discover_hot_threshold", payload.get("discover_hot_threshold", "0.72"))
-        _save_app_setting("discover_weight_trakt", payload.get("discover_weight_trakt", "1.0"))
-        _save_app_setting("discover_bonus_2", payload.get("discover_bonus_2", "0.08"))
-        _save_app_setting("discover_bonus_3", payload.get("discover_bonus_3", "0.18"))
-        _save_app_setting("discover_bonus_4", payload.get("discover_bonus_4", "0.28"))
-        _save_app_setting("discover_hot_threshold", payload.get("discover_hot_threshold", "0.82"))
-        _save_app_setting("discover_enrich_scale", payload.get("discover_enrich_scale", "100"))
-        _save_app_setting("discover_cache_ttl_minutes", payload.get("discover_cache_ttl_minutes", "30"))
-        _save_app_setting("discover_title_overrides", payload.get("discover_title_overrides", ""))
+        for key in shared_keys:
+            if key in payload and isinstance(payload[key], str):
+                _save_app_setting(key, payload[key])
+                changed = True
 
     get_db().commit()
 
     try:
-        if _is_admin_user() and _source_cache_clear:
+        if changed and _source_cache_clear:
             _source_cache_clear()
     except Exception:
         pass
@@ -817,7 +835,12 @@ def integration_health():
         settings = _discover_settings()
         def present(*keys):
             return any(str(settings.get(k) or "").strip() not in ("", "[]") for k in keys)
-        return jsonify(services={key: state(values(key)) for key in probes},
+        from .guidance import credentials
+        try:
+            guidance = "ready" if credentials()[1] else "unset"
+        except (OSError, UnicodeError):
+            guidance = "incomplete"
+        return jsonify(guidance=guidance, services={key: state(values(key)) for key in probes},
                        sources={"TMDb": present("tmdb_api_key", "tmdb_bearer_token"),
                                 "Trakt": present("trakt_client_id"),
                                 "Letterboxd": present("letterboxd_rss_url", "letterboxd_rss_urls")})

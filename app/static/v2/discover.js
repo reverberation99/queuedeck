@@ -1300,7 +1300,7 @@
         return `
           <div class="discoverItem ${isRising ? "consensusHot" : ""} ${isSpecialHot ? "specialHot" : ""}" data-discover-key="${esc(item._discover_key || discoverItemKey(item))}" data-title="${esc(item.title || "")}" data-year="${esc(item.year || "")}" data-media-type="${esc(item.media_type)}" data-tmdb-id="${esc(item.tmdb_id || "")}" data-imdb-id="${esc(item.imdb_id || "")}" data-tvdb-id="${esc(item.tvdb_id || "")}">
             ${hotLabel ? `<div class="hotBadge">${hotLabel}</div>` : ``}
-            <div class="poster">${poster}${hasTmdbId && ['movie','tv'].includes(item.media_type) ? '<button type="button" class="guideBadge" data-guide aria-haspopup="dialog">Guidance</button>' : ''}</div>
+            <div class="poster">${poster}${window.qdGuideButton && hasTmdbId && ['movie','tv'].includes(item.media_type) ? '<button type="button" class="guideBadge" data-guide aria-haspopup="dialog">Guidance</button>' : ''}</div>
             <div class="body">
               <div class="rowTop">
                 <div class="title">${title}${year ? ` (${year})` : ""}</div>

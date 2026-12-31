@@ -20,3 +20,9 @@
 .listMode #discoverGrid .guideBadge{left:2px;bottom:3px;max-width:calc(100% - 4px);padding:7px 3px;font-size:10px}
 #qdGuide a{display:block;margin:8px 0}
 #discoverGrid .poster button.guideBadge{width:fit-content!important;min-width:0!important;min-height:32px!important;height:auto!important;justify-content:center}
+
+.guideMobile{flex:0 0 160px}
+.guideMobile .card{display:block}
+.guideMobile button{width:100%;margin-top:6px}
+#hits .guideHit{display:flex;align-items:center}
+#hits .guideHit [data-guide]{width:auto;color:#86f2de;font-size:13px}

@@ -814,6 +814,7 @@ def sonarr_upcoming():
                 slug_map = get_series_slug_map()
             cleaned.append({
                 "series": series.get("title"),
+                "series_tmdb": series.get("tmdbId"),
                 "season_number": season_number,
                 "episode_number": it.get("episodeNumber"),
                 "title": it.get("title"),
@@ -891,6 +892,7 @@ def _build_sonarr_missing_items(days: int = 14, limit: int = 60):
 
         items.append({
             "series": series_obj.get("title") or "",
+            "series_tmdb": series_obj.get("tmdbId"),
             "title": ep_obj.get("title") or "",
             "season_number": season_number,
             "episode_number": episode_number,

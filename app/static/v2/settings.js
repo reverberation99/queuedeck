@@ -57,6 +57,7 @@
       ];
 
       const checkboxFields = [
+        "show_guidance",
         "show_sec_cw",
         "show_sec_nextup_tv",
         "show_sec_sonarr",

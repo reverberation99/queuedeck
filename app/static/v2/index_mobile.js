@@ -87,8 +87,13 @@ function render(id, items, opts={}){
     const href = qdWebUrl(qdLinkForItem(it), "#");
     const pct = Number((id === "remainingRow" ? it.series_progress_pct : it.progress_percent) ?? it.progress ?? 0);
 
+    const guide = id === 'upcomingMissingTvRow'
+      ? window.qdGuideButton?.('tv',it.series_tmdb,it.series,null,'btn secondary')
+      : ['latestMoviesRow','upcomingMissingMoviesRow'].includes(id)
+        ? window.qdGuideButton?.('movie',it.tmdb_id,it.title,it.year,'btn secondary') : '';
     return `
-      <a class="card" href="${href}">
+      ${guide ? '<div class="guideMobile">' : ''}
+      <a class="card"  href="${href}">
         <img class="poster" src="${img}" alt="">
         <div class="cardOverlay">
           ${series ? `<div class="cardSeries">${qdMarkup(series)}</div>` : ``}
@@ -104,6 +109,7 @@ function render(id, items, opts={}){
           ` : ``}
         </div>
       </a>
+      ${guide ? guide+'</div>' : ''}
     `;
   }).join("");
 }
@@ -302,6 +308,7 @@ async function performSearch(q){
             <div class="searchName">${qdMarkup(title)}${qdMarkup(yearText)}</div>
             <div class="searchMeta">${typeLabel || "Title"}</div>
             <div class="searchActions">
+              ${window.qdGuideButton?.(type,tmdbId,title,it.year,'btn secondary') || ''}
               <button
                 class="searchRequestBtn"
                 type="button"

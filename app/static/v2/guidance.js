@@ -1,6 +1,17 @@
 (() => {
   const dialog = document.getElementById('qdGuide');
   const body = document.getElementById('guideBody');
+  window.qdGuideButton = (media, id, title, year, style='miniBtn') => {
+    if (!['movie','tv'].includes(media) || !/^[1-9][0-9]*$/.test(String(id))) return '';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = style;
+    button.textContent = 'Guidance';
+    button.setAttribute('aria-haspopup','dialog');
+    Object.assign(button.dataset, {guide:'', mediaType:media, tmdbId:id,
+      title:title || 'Parental guidance', year:year || ''});
+    return button.outerHTML;
+  };
   let current;
   function add(parent, type, value) {
     const el = document.createElement(type);
@@ -17,7 +28,7 @@
   dialog.querySelector('button').onclick = () => dialog.close();
   dialog.onclose = () => { current?.abort(); body.replaceChildren(); };
   document.addEventListener('click', async event => {
-    const card = event.target.closest('[data-guide]')?.closest('.discoverItem');
+    const card = event.target.closest('[data-guide]')?.closest('[data-media-type][data-tmdb-id]');
     if (!card) return;
     const {mediaType:media,tmdbId:id,title,year} = card.dataset;
     if (!['movie','tv'].includes(media) || !/^[1-9][0-9]*$/.test(id)) return;
