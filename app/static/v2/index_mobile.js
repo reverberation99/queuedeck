@@ -87,10 +87,8 @@ function render(id, items, opts={}){
     const href = qdWebUrl(qdLinkForItem(it), "#");
     const pct = Number((id === "remainingRow" ? it.series_progress_pct : it.progress_percent) ?? it.progress ?? 0);
 
-    const guide = id === 'upcomingMissingTvRow'
-      ? window.qdGuideButton?.('tv',it.series_tmdb,it.series,null,'btn secondary')
-      : ['latestMoviesRow','upcomingMissingMoviesRow'].includes(id)
-        ? window.qdGuideButton?.('movie',it.tmdb_id,it.title,it.year,'btn secondary') : '';
+    const guide = window.qdPosterGuide?.({...it, movie_tmdb:it.movie_tmdb ||
+      (id==='upcomingMissingMoviesRow' && it.tmdb_id)});
     return `
       ${guide ? '<div class="guideMobile">' : ''}
       <a class="card"  href="${href}">

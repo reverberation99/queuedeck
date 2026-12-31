@@ -338,7 +338,7 @@ def get_recent_unwatched_movies(limit: int = 10) -> List[Dict[str, Any]]:
             "SortOrder": "Descending",
             "Limit": str(limit),
             "Recursive": "true",
-            "Fields": "PrimaryImageAspectRatio,ImageTags,DateCreated,UserData,ProductionYear",
+            "Fields": "PrimaryImageAspectRatio,ImageTags,DateCreated,UserData,ProductionYear,ProviderIds",
             "Filters": "IsUnplayed",
         },
     )
@@ -368,6 +368,7 @@ def get_recent_unwatched_movies(limit: int = 10) -> List[Dict[str, Any]]:
                 "title": title,
                 "year": year,
                 "date_added": date_added,
+                "movie_tmdb": (it.get("ProviderIds") or {}).get("Tmdb"),
                 "poster_url": poster_url,
                 "jellyfin_web_url": f"{_play_base()}/web/index.html#!/details?id={item_id}",
             }

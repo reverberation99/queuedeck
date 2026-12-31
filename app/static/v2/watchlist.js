@@ -84,11 +84,11 @@
       return `<span class="badge ${klass}">${escapeHTML(text)}</span>`;
     }
 
-    function rowPosterHTML(url, title){
+    function rowPosterHTML(url, title, guide=""){
       if (url){
-        return `<div class="rowPoster"><img loading="lazy" decoding="async" src="${escapeHTML(url)}" alt="${escapeHTML(title)}"></div>`;
+        return `<div class="rowPoster">${guide}<img loading="lazy" decoding="async" src="${escapeHTML(url)}" alt="${escapeHTML(title)}"></div>`;
       }
-      return `<div class="rowPoster">No<br>Poster</div>`;
+      return `<div class="rowPoster">${guide}No<br>Poster</div>`;
     }
 
     function calendarPosterHTML(url, title){
@@ -99,7 +99,8 @@
     }
 
     function renderTVRow(item){
-      const poster = rowPosterHTML(item.poster_url, item.title);
+      const poster = rowPosterHTML(item.poster_url, item.title,
+        window.qdGuideButton?.('tv',item.series_tmdb,item.title,item.year,'guideBadge'));
       const air = item.air_date ? formatDate(item.air_date) : "";
       const countdown = String(item.countdown || "").trim();
 
@@ -111,7 +112,6 @@
       ].filter(Boolean).join("");
 
       const actions = [
-        window.qdGuideButton?.('tv', item.series_tmdb, item.title, item.year),
         item.sonarr_url ? `<a class="miniBtn" href="${escapeHTML(item.sonarr_url)}" target="_blank" rel="noopener">Open Sonarr</a>` : ""
       ].filter(Boolean).join("");
 
@@ -143,7 +143,8 @@
     }
 
     function renderMovieRow(item){
-      const poster = rowPosterHTML(item.poster_url, item.title);
+      const poster = rowPosterHTML(item.poster_url, item.title,
+        window.qdGuideButton?.('movie',item.tmdb_id,item.title,item.year,'guideBadge'));
       const release = item.release_date ? formatDate(item.release_date) : "";
       const digitalRelease = item.digital_release ? formatDate(item.digital_release) : "";
       const theatricalRelease = item.in_cinemas ? formatDate(item.in_cinemas) : "";
@@ -182,7 +183,6 @@
       ].filter(Boolean).join("");
 
       const actions = [
-        window.qdGuideButton?.('movie', item.tmdb_id, item.title, item.year),
         item.radarr_url ? `<a class="miniBtn" href="${escapeHTML(item.radarr_url)}" target="_blank" rel="noopener">Radarr</a>` : "",
         item.tmdb_id ? `<a class="miniBtn tmdbBtn" href="https://www.themoviedb.org/movie/${escapeHTML(item.tmdb_id)}" target="_blank" rel="noopener">TMDB</a>` : ""
       ].filter(Boolean).join("");

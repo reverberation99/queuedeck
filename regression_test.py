@@ -234,6 +234,12 @@ with tempfile.TemporaryDirectory() as folder:
                 get.side_effect = [reply({})]
                 offline = a.get(base_guide+"tv/55").get_json()
                 assert offline["community"] == "unavailable" and offline["ratings"] == {"TV-14":[]}
+                get.side_effect = [Mock(status_code=429)]
+                assert a.get(base_guide+"tv/55").json["community"] == "limited"
+                get.side_effect = [reply([item]), reply(dict(item,topicItemStats=[
+                    topic, None, dict(topic,severity="unknown",yesSum=1)]))]
+                recovered = a.get(base_guide+"tv/55").json
+                assert recovered["community"] == "ok" and len(recovered["topics"]) == 2
         guidance._cache.clear()
     print("Passed on-demand guidance, US ratings, exact media matching, vote counts, isolation and outage fallback")
     key_route = '/api/admin/guidance-key'

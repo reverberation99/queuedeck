@@ -731,8 +731,6 @@ function airsTonight(dateStr){
              data-series-hide-id="${seriesHideId ? escapeHTML(seriesHideId) : ""}"
              data-radarr-tmdb-id="${canRadarr ? escapeHTML(String(item.tmdb_id || item.tmdbId || item.tmdb)) : ""}"
              data-service-url="${canSeerrService ? escapeHTML(item.service_url || "") : ""}">
-          ${canSonarr ? window.qdGuideButton?.('tv',item.series_tmdb,item.series,'','') || '' :
-            canRadarr ? window.qdGuideButton?.('movie',item.tmdb_id || item.tmdbId,item.title,item.year,'') || '' : ''}
           ${canSeries ? `<button data-act="open-series"><span>Open Series</span><span class="muted">↗</span></button>` : ``}
           ${canJellyfin ? `<button data-act="mark-played"><span>Mark Played</span><span class="muted">✓</span></button>` : ``}
           <button data-act="snooze" data-seconds="86400"><span>Snooze 24h</span><span class="muted">⏱</span></button>
@@ -1097,6 +1095,7 @@ noopener">Play</a>` : `<span class="btn primary" style="opacity:.55;cursor:defau
       return `
         <div class="${cardClass}" role="listitem" data-kind="${escapeHTML(kind)}" data-sid="${escapeHTML(sid)}" data-mode="${escapeHTML(mode)}">
           <div class="poster">
+            ${window.qdPosterGuide?.({...item, movie_tmdb:item.movie_tmdb || (kind==='radarr_movie' && (item.tmdb_id || item.tmdbId))}) || ''}
             ${img ? `<img loading="lazy" decoding="async" src="${escapeHTML(img)}" alt="">` : ``}
           </div>
           <div class="card-body">

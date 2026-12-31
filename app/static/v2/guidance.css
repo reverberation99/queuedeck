@@ -13,11 +13,11 @@
 #qdGuide article small{color:#91e0d6}
 #qdGuide [hidden]{display:none}
 #discoverGrid .discoverItem .poster{position:relative}
-#discoverGrid .guideBadge{position:absolute;bottom:8px;left:8px;z-index:3;max-width:calc(100% - 16px);display:inline-flex;align-items:center;gap:5px;border:1px solid #82ebd9ab;border-radius:20px;background:#0b1429f2;color:#a2ffec;font:700 12px/1.2 system-ui;padding:8px 10px;cursor:pointer;box-shadow:0 2px 10px #0006}
-#discoverGrid .guideBadge:hover,#discoverGrid .guideBadge:focus-visible{background:#86f2de;color:#10152b}
-#discoverGrid .guideBadge:focus-visible{outline:2px solid white;outline-offset:2px}
+ :is(#discoverGrid,.card,.rowPoster,.guideMobile) .guideBadge{position:absolute;bottom:8px;left:8px;z-index:3;max-width:calc(100% - 16px);display:inline-flex;align-items:center;gap:5px;border:1px solid #82ebd9ab;border-radius:20px;background:#0b1429f2;color:#a2ffec;font:700 12px/1.2 system-ui;padding:8px 10px;cursor:pointer;box-shadow:0 2px 10px #0006}
+ :is(#discoverGrid,.card,.rowPoster,.guideMobile) .guideBadge:hover, :is(#discoverGrid,.card,.rowPoster,.guideMobile) .guideBadge:focus-visible{background:#86f2de;color:#10152b}
+ :is(#discoverGrid,.card,.rowPoster,.guideMobile) .guideBadge:focus-visible{outline:2px solid white;outline-offset:2px}
 #discoverGrid .whyOpen .guideBadge{display:none}
-.listMode #discoverGrid .guideBadge{left:2px;bottom:3px;max-width:calc(100% - 4px);padding:7px 3px;font-size:10px}
+.listMode  :is(#discoverGrid,.card,.rowPoster,.guideMobile) .guideBadge{left:2px;bottom:3px;max-width:calc(100% - 4px);padding:7px 3px;font-size:10px}
 #qdGuide a{display:block;margin:8px 0}
 #discoverGrid .poster button.guideBadge{width:fit-content!important;min-width:0!important;min-height:32px!important;height:auto!important;justify-content:center}
 
@@ -26,3 +26,13 @@
 .guideMobile button{width:100%;margin-top:6px}
 #hits .guideHit{display:flex;align-items:center}
 #hits .guideHit [data-guide]{width:auto;color:#86f2de;font-size:13px}
+
+.rowPoster,.guideMobile{position:relative}
+.rowPoster .guideBadge,.guideMobile .guideBadge,.card .poster .guideBadge{width:fit-content;min-width:0;height:auto;justify-content:center;white-space:nowrap}
+.rowPoster .guideBadge{left:2px!important;bottom:3px!important;max-width:calc(100% - 4px)!important;font-size:10px!important;padding:8px 1px!important;width:100%}
+.guideMobile .guideBadge{top:8px;bottom:auto!important;margin:0}
+#qdGuide article details{padding:0;border:none;background:none;margin:0}
+#qdGuide article summary{color:#edf1ff;font-size:15px}
+#qdGuide article{padding:7px 0}
+#qdGuide article p{margin:3px 0}
+@media(pointer:coarse){button.guideBadge{min-height:36px}}

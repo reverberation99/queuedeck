@@ -201,7 +201,7 @@ def _remaining_cards(base, key, uid, limit, blocked):
             if left <= 0:
                 raise TimeoutError()
             data = _jf_get(base, key, path, dict(params, StartIndex=len(result), Limit=500,
-                           EnableTotalRecordCount="true", EnableUserData="true", Fields="UserData,ImageTags"),
+                           EnableTotalRecordCount="true", EnableUserData="true", Fields=("UserData,ImageTags,ProviderIds" if params.get("IncludeItemTypes") == "Series" else "UserData,ImageTags")),
                            timeout=min(left, 5))
             batch = data.get("Items") or []
             if not batch:
@@ -266,7 +266,7 @@ def _remaining_cards(base, key, uid, limit, blocked):
         tag = (show.get("ImageTags") or {}).get("Primary") or hint.get("SeriesPrimaryImageTag")
         image = f"/img/jellyfin/series/{sid}?tag={tag}" if tag else f"/img/jellyfin/primary/{ep['Id']}"
         pct = 100 * len(unplayed) / len(eps)
-        cards.append(dict(series_id=sid, series=show.get("Name") or ep.get("SeriesName") or hint.get("SeriesName"),
+        cards.append(dict(series_id=sid, series_tmdb=(show.get("ProviderIds") or {}).get("Tmdb"), series=show.get("Name") or ep.get("SeriesName") or hint.get("SeriesName"),
                           next_item_id=ep["Id"], next_title=ep.get("Name"), episode=ep.get("IndexNumber"),
                           season=f"Season {season}" if season is not None else ep.get("SeasonName"),
                           season_number=season, season_total_episodes=len(group),
@@ -402,7 +402,7 @@ def api_jellyfin_continue_watching():
             params={
                 "Limit": str(limit),
                 "IncludeItemTypes": "Episode,Movie",
-                "Fields": "PrimaryImageAspectRatio,ImageTags,DateCreated,Path,UserData",
+                "Fields": "PrimaryImageAspectRatio,ImageTags,DateCreated,Path,UserData,ProviderIds",
             },
             timeout=20,
         )
@@ -422,6 +422,7 @@ def api_jellyfin_continue_watching():
 
             cleaned.append({
                 "series": it.get("SeriesName") or "",
+                "movie_tmdb": (it.get("ProviderIds") or {}).get("Tmdb") if it.get("Type") == "Movie" else None,
                 "season": it.get("SeasonName") or "",
                 "episode": it.get("IndexNumber"),
                 "title": it.get("Name") or "",

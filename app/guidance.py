@@ -25,15 +25,21 @@ def cached(key, loader):
     return value
 
 
+class RateLimited(Exception):
+    pass
+
+
 def fetch(url, headers, params=None):
     if "X-API-KEY" in headers:
         with _lock:
             now = time.monotonic()
             _calls[:] = [t for t in _calls if now - t < 60]
             if len(_calls) >= 30:
-                raise ValueError
+                raise RateLimited
             _calls.append(now)
     response = requests.get(url, headers=headers, params=params, timeout=(3, 5), allow_redirects=False)
+    if response.status_code == 429 and "X-API-KEY" in headers:
+        raise RateLimited
     if response.status_code != 200:
         raise ValueError
     return response.json()
@@ -75,14 +81,18 @@ def community(media, tid, key):
         return []
     rows = []
     for topic in data["topicItemStats"]:
+        if not isinstance(topic, dict):
+            continue
         yes, no = topic.get("yesSum"), topic.get("noSum")
         name = topic.get("topicName")
         if not isinstance(name, str) or type(yes) != int or type(no) != int or yes < 1 or no < 0:
             continue
         sev = topic.get("severity") or {}
+        if not isinstance(sev, dict):
+            sev = {}
         levels, counts = sev.get("levels") or [], sev.get("counts") or []
         votes = []
-        if 2 <= len(levels) == len(counts) <= 4:
+        if isinstance(levels, list) and isinstance(counts, list) and 2 <= len(levels) == len(counts) <= 4:
             votes = [[label[:40], count] for label, count in zip(levels, counts)
                      if isinstance(label, str) and type(count) == int and count > 0]
         rows.append(dict(name=name[:150], yes=yes, no=no, votes=votes))
@@ -107,6 +117,8 @@ def lookup(media, tid):
             marker = hashlib.sha256(key.encode()).digest()
             result["topics"] = cached(("dtdd", marker, media, tid), lambda: community(media, tid, key))
             result["community"] = "ok"
+    except RateLimited:
+        result["community"] = "limited"
     except (OSError, requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
         result["community"] = "unavailable"
     return result
